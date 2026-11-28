@@ -238,3 +238,6 @@ h3 { font-size: 13.5px; margin: 14px 0 6px; }
 .item .tag { font-size: 10.5px; font-weight: 700; color: #e07a10; }
 
 footer { text-align: center; color: var(--muted); font-size: 12px; padding: 14px 0 22px; }
+
+.invite-row { margin: 4px 0 10px; }
+.invite-row code { user-select: all; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: rgba(127, 127, 127, .15); }

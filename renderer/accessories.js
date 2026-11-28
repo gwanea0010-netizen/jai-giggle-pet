@@ -12,6 +12,9 @@
     { id: 'cap', slot: 'head', name: 'Cyborg ERP cap', emoji: '🧢', unlock: 50 },
     { id: 'crown', slot: 'head', name: 'Crown', emoji: '👑', unlock: 75 },
     { id: 'cape', slot: 'neck', name: 'Hero cape', emoji: '🦸', unlock: 100 },
+    // "weapons": throw your pet at a teammate while holding one and it bonks their pet
+    { id: 'bat', slot: 'prop', name: 'Bat (bonks teammates)', emoji: '🏏', unlock: 20 },
+    { id: 'gloves', slot: 'prop', name: 'Boxing gloves (bonks teammates)', emoji: '🥊', unlock: 40 },
 
     // festival collectibles
     { id: 'kurta', slot: 'body', name: 'Festive kurta', emoji: '🧡', festival: 'diwali' },

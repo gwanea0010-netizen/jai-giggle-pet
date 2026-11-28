@@ -10,6 +10,12 @@
   const pupils = [...pet.querySelectorAll('.p-pupil')];
 
   const SLEEP_AFTER_MS = 4 * 60 * 1000;
+  const BREAK_AFTER_MS = 90 * 60 * 1000; // nudge a break after this much non-stop Claude work
+  const WORK_GAP_MS = 15 * 60 * 1000; // a pause this long counts as a break
+  let workSince = 0;
+  let lastWorkAt = 0;
+  let lastOops = 0;
+  let swellTimer = null;
   const WORKING_STALE_MS = 5 * 60 * 1000;
   const BROWSERS = ['chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi'];
 
@@ -184,11 +190,11 @@
     });
   }
 
-  function goDone(project, count) {
+  function goDone(project, count, took = 0) {
     setState('done');
     setLook('happy', 'grin');
     let text = pick(L.done());
-    let sub = project || '';
+    let sub = [project, took >= 5 * 60000 ? `⏱ took ${Math.round(took / 60000)} min` : ''].filter(Boolean).join(' · ');
     if ([5, 10, 20, 30, 50, 100].includes(count)) text = `🏆 ${count} tasks done today, ${owner()}!`;
     const h = new Date().getHours();
     if ((h >= 23 || h < 5) && Math.random() < 0.5) sub = `It's late, ${owner()}. Rest soon 🌙`;
@@ -454,8 +460,13 @@
 
   // ---------- events from Claude Code / menus ----------
   let payloadFrom = '';
+  let chatFrom = null; // teammate id of an unread chat message
+  function setChatFrom(id) {
+    chatFrom = id;
+    pet.classList.toggle('has-msg', !!id); // 💬 badge until it's opened
+  }
   let awayMode = false; // our pet is on a teammate's screen
-  window.pet.onEvent(({ state: ev, project, session = 'default', detail, count, sub, from, acc }) => {
+  window.pet.onEvent(({ state: ev, project, session = 'default', detail, count, took, sub, from, acc }) => {
     payloadFrom = from || '';
     lastActivity = Date.now();
     if (project) lastProject = project;
@@ -463,6 +474,8 @@
     switch (ev) {
       case 'working':
         workingSessions.set(session, Date.now());
+        if (Date.now() - lastWorkAt > WORK_GAP_MS) workSince = Date.now();
+        lastWorkAt = Date.now();
         if (['done', 'tickle', 'hello', 'eat', 'dance', 'dizzy', 'aim', 'fly', 'land'].includes(state)) {
           if (detail) workDetail = detail;
         } else {
@@ -471,7 +484,39 @@
         break;
       case 'done':
         workingSessions.delete(session);
-        goDone(project, count);
+        goDone(project, count, took);
+        break;
+      case 'oops': {
+        // a command/tool failed; at most one reaction per 20s so a bad streak isn't noisy
+        if (Date.now() - lastOops < 20000 || ['fly', 'aim', 'sleep'].includes(state)) break;
+        lastOops = Date.now();
+        setLook('open', 'o');
+        showBubble(pick(['Uh-oh, that failed 😬', 'Oops! Claude will fix it 🔧', 'Error spotted 👀']), { sub: detail ? `❌ ${detail}` : '', cls: 'tip', ms: 3000 });
+        play('boing');
+        setTimeout(() => (state === 'working' || state === 'idle') && setLook('open', 'smile'), 2500);
+        break;
+      }
+      case 'bonked': {
+        if (['fly', 'aim'].includes(state)) break;
+        setState('dizzy');
+        setLook('dizzy', 'o');
+        pet.classList.add('swollen');
+        clearTimeout(swellTimer);
+        swellTimer = setTimeout(() => pet.classList.remove('swollen'), 45000);
+        showBubble(`🤕 Ouch! ${detail} bonked me with a ${sub}!`, { sub: '💥 BONK', cls: 'tip long', ms: 5000 });
+        play('boing');
+        after(2500, settle);
+        break;
+      }
+      case 'highfive':
+        if (state === 'idle' || state === 'music') {
+          setState('dance');
+          setLook('happy', 'grin');
+          after(4000, settle);
+        }
+        showBubble(`🙌 High-five! ${detail} is today's #1`, { sub: '🏆 Team leaderboard', cls: 'tip', ms: 5000 });
+        burstConfetti(40);
+        play('chime');
         break;
       case 'attention': goAttention(detail); break;
       case 'hello': if (state === 'idle' || state === 'sleep') goHello(); break;
@@ -496,6 +541,7 @@
         setLook('open', 'o');
         setTimeout(() => setLook('happy', 'grin'), 700);
         const fromId = esc(payloadFrom || '');
+        setChatFrom(payloadFrom || chatFrom); // next tap on the pet opens this chat
         showBubble(
           `<div class="chat-text">${esc(detail)}</div>
            <div class="vline chat-acts"><button data-chat-reply="${fromId}">↩ Reply</button><button data-chat-like="${fromId}">👍</button></div>`,
@@ -711,6 +757,7 @@
     const reply = e.target.closest('[data-chat-reply]');
     if (reply) {
       hideBubble();
+      setChatFrom(null);
       window.pet.chat.open(reply.dataset.chatReply);
       return;
     }
@@ -864,6 +911,11 @@
     if (state === 'working' && workingSessions.size === 0) goIdle();
     const sleepAfter = pet.classList.contains('tod-night') ? 2 * 60 * 1000 : SLEEP_AFTER_MS; // sleepier at night
     if (state === 'idle' && !hovering && !callOn && now - lastActivity > sleepAfter) goSleep();
+    if (workSince && now - workSince > BREAK_AFTER_MS && now - lastWorkAt < WORK_GAP_MS && !callOn && !['fly', 'aim', 'sleep'].includes(state)) {
+      workSince = now; // next nudge after another 90 min
+      showBubble(`${Math.round(BREAK_AFTER_MS / 60000)} min non-stop, ${owner()}! Stretch & drink some water 💧`, { sub: '🧘 Break time', cls: 'tip long', ms: 8000 });
+      play('ping');
+    }
     if (S.tipsEvery > 0 && now - lastTip > S.tipsEvery * 60000 && (state === 'idle' || state === 'music') && !callOn) {
       lastTip = now;
       showTip();
@@ -1271,7 +1323,8 @@
     lastActivity = Date.now();
     const now = Date.now();
     clicks = clicks.filter((t) => now - t < 3000).concat(now);
-    if (state === 'sleep') wake();
+    if (chatFrom) { hideBubble(); window.pet.chat.open(chatFrom); setChatFrom(null); }
+    else if (state === 'sleep') wake();
     else if (state === 'attention') { hideBubble(); settle(); }
     else if (clicks.length >= 6) { clicks = []; goDizzy(); }
     else tickle();

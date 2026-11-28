@@ -13,6 +13,7 @@
   let leaving = false;
   let stayTimer = null;
   let bubbleTimer = null;
+  let landed = false; // can only be picked up once it has landed
 
   function setState(s) {
     pet.classList.forEach((c) => c.startsWith('s-') && pet.classList.remove(c));
@@ -54,6 +55,7 @@
   window.pet.onGuestEvent((ev) => {
     if (ev === 'bounce') { play('boing'); return; }
     if (ev === 'landed') {
+      landed = true;
       setState('land');
       look('happy', 'grin');
       if (info.gift) {
@@ -70,6 +72,13 @@
       play('giggle', 5);
       setTimeout(() => !leaving && (setState('idle'), look('open', 'smile')), 700);
       stayTimer = setTimeout(goHome, STAY_MS);
+    }
+    if (ev === 'bonk' && !leaving) {
+      setState('bonk');
+      look('happy', 'grin');
+      say('BONK! 💥', `${info.ownerName}'s ${info.petName}`, 1800);
+      play('boing');
+      setTimeout(() => !leaving && (setState('idle'), look('open', 'smile')), 1300);
     }
     if (ev === 'leaving') {
       setState('fly');
@@ -96,7 +105,40 @@
     }
   });
 
+  // Pick it up and park it somewhere else (main process moves the window with the cursor).
+  let down = null;
+  let dragging = false;
+  let justDragged = false;
+  hit.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || leaving || !landed) return;
+    hit.setPointerCapture(e.pointerId);
+    down = { x: e.screenX, y: e.screenY };
+  });
+  hit.addEventListener('pointermove', (e) => {
+    if (!down || dragging || Math.hypot(e.screenX - down.x, e.screenY - down.y) < 6) return;
+    dragging = true;
+    setState('dizzy');
+    look('open', 'o');
+    window.pet.dragStart();
+  });
+  const drop = () => {
+    down = null;
+    if (!dragging) return;
+    dragging = false;
+    justDragged = true; // the click that follows pointerup is not a tickle
+    window.pet.dragEnd();
+    setState('land');
+    look('happy', 'grin');
+    if (!leaving) say("Okay, I'll wait here 🙂", `${info.ownerName}'s ${info.petName}`, 2000);
+    clearTimeout(stayTimer);
+    stayTimer = setTimeout(goHome, STAY_MS);
+    setTimeout(() => !leaving && (setState('idle'), look('open', 'smile')), 600);
+  };
+  hit.addEventListener('pointerup', drop);
+  hit.addEventListener('lostpointercapture', drop);
+
   hit.addEventListener('click', () => {
+    if (justDragged) { justDragged = false; return; }
     if (leaving) return;
     setState('tickle');
     look('happy', 'grin');

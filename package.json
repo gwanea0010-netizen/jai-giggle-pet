@@ -61,6 +61,10 @@
       {
         "from": "build/pet-hook.exe",
         "to": "pet-hook.exe"
+      },
+      {
+        "from": "build/pet-monitor.exe",
+        "to": "pet-monitor.exe"
       }
     ],
     "win": {

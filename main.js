@@ -480,6 +480,7 @@ setInterval(() => {
 }, 60 * 1000);
 
 let lastRank = null;
+let lastLeader = null; // today's #1; when it changes every pet cheers
 // Fun nudges: tell the owner when they take #1 today, or when someone passes them.
 async function checkRank() {
   let board;
@@ -488,6 +489,11 @@ async function checkRank() {
   } catch {
     return;
   }
+  const leader = board[0];
+  if (leader && lastLeader && leader.id !== lastLeader && leader.id !== settings.memberId) {
+    broadcast('pet-event', { state: 'highfive', detail: leader.ownerName });
+  }
+  if (leader) lastLeader = leader.id;
   const idx = board.findIndex((m) => m.id === settings.memberId);
   if (idx < 0 || board.length < 2) return;
   const rank = idx + 1;
@@ -621,6 +627,7 @@ function openSettings(tab) {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      spellcheck: false, // the spellchecker loads dictionaries we don't need
     },
   });
   settingsWin.loadFile(path.join(__dirname, 'renderer', 'settings.html'), { hash: tab });
@@ -646,14 +653,20 @@ function handleHookEvent(evt) {
       broadcast('pet-event', { state: 'hello', project, session });
       break;
     case 'UserPromptSubmit':
+      taskStart.set(session, Date.now());
       broadcast('pet-event', { state: 'working', project, session, detail: 'Thinking…' });
+      break;
+    case 'PostToolUseFailure':
+      broadcast('pet-event', { state: 'oops', project, session, detail: evt.tool_name || '' });
       break;
     case 'PreToolUse':
       broadcast('pet-event', { state: 'working', project, session, detail: describeTool(evt.tool_name) });
       break;
     case 'Stop': {
       const count = bumpStats(project);
-      broadcast('pet-event', { state: 'done', project, session, count });
+      const took = taskStart.has(session) ? Date.now() - taskStart.get(session) : 0;
+      taskStart.delete(session);
+      broadcast('pet-event', { state: 'done', project, session, count, took });
       notify(`${pet} 🎉`, project ? `Claude finished in ${project}!` : 'Claude finished the task!');
       break;
     }
@@ -683,6 +696,8 @@ function handleHookEvent(evt) {
       }
   }
 }
+
+const taskStart = new Map(); // session -> when the prompt was sent, for "took 7 min" on done
 
 function describeTool(tool) {
   if (!tool) return 'Working…';
@@ -772,10 +787,13 @@ function restartMonitorForUrl() {
 function startMonitor() {
   if (process.platform !== 'win32' || monitor || !needMonitor()) return;
   lastClip = null;
+  // Compiled monitor (npm run build-hook) uses ~25 MB; PowerShell fallback ~85 MB.
+  const exe = app.isPackaged ? path.join(process.resourcesPath, 'pet-monitor.exe') : path.join(__dirname, 'build', 'pet-monitor.exe');
   // PowerShell can't read inside app.asar, so the script is unpacked next to it.
   const script = path.join(__dirname, 'system', 'monitor.ps1').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
   monitorWantsUrl = urlWanted();
-  monitor = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], {
+  const [cmd, args] = fs.existsSync(exe) ? [exe, []] : ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script]];
+  monitor = spawn(cmd, args, {
     windowsHide: true,
     env: { ...process.env, GIGGLES_WANT_URL: monitorWantsUrl ? '1' : '0' },
   });
@@ -1133,6 +1151,8 @@ function returnHome(byName) {
   });
 }
 
+const WEAPONS = { bat: '🏏 bat', gloves: '🥊 boxing gloves' };
+
 // A teammate's pet arrives on our screen as a guest window.
 // flyby = true: it just zooms across our screen on its way to someone further down the row.
 function spawnGuest(from, p, flyby = false) {
@@ -1141,6 +1161,7 @@ function spawnGuest(from, p, flyby = false) {
     return;
   }
   const gift = !flyby && p.gift ? giftInfo(`${p.gift.kind}:${p.gift.id}`) : null;
+  const who = `${String(p.ownerName || 'A teammate').slice(0, 40)}'s ${String(p.petName || 'pet').slice(0, 40)}`;
   const enteredFrom = p.side === 'right' ? 'left' : 'right'; // they threw it right -> it comes in on our left
   const areas = screen.getAllDisplays().map((d) => d.workArea);
   const edge = enteredFrom === 'left'
@@ -1195,10 +1216,21 @@ function spawnGuest(from, p, flyby = false) {
     const speed = Math.min(60, Math.max(22, Math.abs(Number(p.vx) || 30)));
     flyWindow(gw, enteredFrom === 'left' ? speed : -speed, Math.max(-25, Math.min(5, Number(p.vy) || -8)), {
       onBounce: () => !gw.isDestroyed() && gw.webContents.send('guest-event', 'bounce'),
-      onDone: () => !gw.isDestroyed() && gw.webContents.send('guest-event', 'landed'),
+      onDone: () => {
+        if (gw.isDestroyed()) return;
+        gw.webContents.send('guest-event', 'landed');
+        // thrown while holding a bat / gloves: it bonks our pet, which puffs up for a while
+        const weapon = WEAPONS[p.equipped && p.equipped.prop];
+        if (weapon) {
+          setTimeout(() => {
+            if (gw.isDestroyed()) return;
+            gw.webContents.send('guest-event', 'bonk');
+            broadcast('pet-event', { state: 'bonked', detail: who, sub: weapon });
+          }, 1200);
+        }
+      },
     });
   });
-  const who = `${String(p.ownerName || 'A teammate').slice(0, 40)}'s ${String(p.petName || 'pet').slice(0, 40)}`;
   broadcast('pet-event', flyby ? { state: 'flyby-seen', detail: who } : { state: 'guest-arrived', detail: who });
 }
 
@@ -1302,7 +1334,7 @@ function openChat(withId) {
     icon: ICON,
     autoHideMenuBar: true,
     backgroundColor: '#0f1424',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   chatWin.loadFile(path.join(__dirname, 'renderer', 'chat.html'), { hash: target });
   chatWin.on('closed', () => (chatWin = null));
@@ -1387,33 +1419,39 @@ ipcMain.on('move-by', (_e, { dx, dy }) => {
 // Drag follows the real cursor position (no accumulated deltas), so the pet
 // stays glued under the mouse even on scaled / mixed-DPI monitors.
 let dragTimer = null;
-ipcMain.on('drag-start', () => {
-  if (!win) return;
-  stopWalk();
-  if (flyTimer) {
-    // caught mid-air
-    clearInterval(flyTimer);
-    flyTimer = null;
-    broadcast('fly-done', {});
+// Also used by visiting pets (guest windows), so you can pick one up and park it aside.
+ipcMain.on('drag-start', (e) => {
+  const target = BrowserWindow.fromWebContents(e.sender);
+  if (!target || target.isDestroyed()) return;
+  if (target === win) {
+    stopWalk();
+    if (flyTimer) {
+      // caught mid-air
+      clearInterval(flyTimer);
+      flyTimer = null;
+      broadcast('fly-done', {});
+    }
   }
   const c = screen.getCursorScreenPoint();
-  const b = win.getBounds();
+  const b = target.getBounds();
   const size = petSize(settings.scale);
   const offset = { dx: c.x - b.x, dy: c.y - b.y };
   clearInterval(dragTimer);
   dragTimer = setInterval(() => {
+    if (target.isDestroyed()) return clearInterval(dragTimer);
     const p = screen.getCursorScreenPoint();
     const x = p.x - offset.dx;
     const y = p.y - offset.dy;
-    const cur = win.getBounds();
+    const cur = target.getBounds();
     if (cur.x !== x || cur.y !== y || cur.width !== size.w || cur.height !== size.h) {
-      win.setBounds({ x, y, width: size.w, height: size.h });
+      target.setBounds({ x, y, width: size.w, height: size.h });
     }
-  }, 8);
+  }, 16); // ~60 fps; faster only burns CPU on weak laptops
 });
-ipcMain.on('drag-end', () => {
+ipcMain.on('drag-end', (e) => {
   clearInterval(dragTimer);
   dragTimer = null;
+  if (BrowserWindow.fromWebContents(e.sender) !== win) return; // a guest stays where it was dropped
   ensureOnScreen(); // dropped below the taskbar or off the edge? pop back into view
   savePosition();
 });
@@ -1512,6 +1550,9 @@ ipcMain.handle('team:get', async () => {
     me: settings.memberId,
     members,
     error,
+    // shown on the Team tab so you can invite people (only cloud teams have a code)
+    code: be && be.kind === 'cloud' ? settings.teamCode : '',
+    download: `${require('./package.json').updateUrl}/Giggles-Pet-Setup.exe`,
   };
 });
 // Join the Supabase leaderboard: verifies the URL/key/code by publishing our row first.

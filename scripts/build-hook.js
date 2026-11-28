@@ -19,3 +19,11 @@ if (!csc) {
 // winexe = no console window flashes when Claude Code runs the hook.
 execFileSync(csc, ['/nologo', '/optimize+', '/target:winexe', `/out:${out}`, src], { stdio: 'inherit' });
 console.log(`Built ${out}`);
+
+// pet-monitor.exe replaces system/monitor.ps1 (PowerShell costs ~85 MB RAM, this ~25 MB).
+const wpf = path.join(path.dirname(csc), 'WPF');
+const monOut = path.join(root, 'build', 'pet-monitor.exe');
+execFileSync(csc, ['/nologo', '/optimize+', '/target:exe', `/out:${monOut}`,
+  `/r:${path.join(wpf, 'UIAutomationClient.dll')}`, `/r:${path.join(wpf, 'UIAutomationTypes.dll')}`,
+  path.join(root, 'build', 'pet-monitor.cs')], { stdio: 'inherit' });
+console.log(`Built ${monOut}`);

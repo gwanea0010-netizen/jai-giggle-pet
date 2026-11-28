@@ -12,7 +12,7 @@ const HOOK_SCRIPT = path.resolve(__dirname, '..', 'hooks', 'pet-hook.js').replac
 // Dev/zip installs run the Node hook; the packaged app passes its bundled pet-hook.exe instead.
 const DEFAULT_COMMAND = `node "${HOOK_SCRIPT}"`;
 const MARKER = 'pet-hook';
-const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'Stop', 'SessionEnd'];
+const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUseFailure', 'Notification', 'Stop', 'SessionEnd'];
 
 function read() {
   if (!fs.existsSync(SETTINGS_PATH)) return { raw: null, settings: {} };

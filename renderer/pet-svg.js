@@ -1,6 +1,16 @@
 // Builds the pet SVG. `uid` keeps gradient/filter ids unique when several pets
 // are on one page (settings previews).
 (function () {
+  // Lite mode for weak laptops: pet.css turns off glow filters and decorative loops.
+  function isLowEnd() {
+    let force = null;
+    try { force = localStorage.getItem('lite'); } catch { /* storage blocked */ } // '1' / '0' to test
+    if (force === '1' || force === '0') return force === '1';
+    // deviceMemory is capped at 8, so only "< 8 GB" is a real signal; 4 threads or fewer = dual-core class CPU.
+    return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) < 8;
+  }
+  if (isLowEnd()) document.documentElement.classList.add('lite');
+
   const BODY = 'M100 62 C142 62 164 92 164 123 C164 154 137 172 100 172 C63 172 36 154 36 123 C36 92 58 62 100 62 Z';
 
   // Cyborg ERP triangle mark.
@@ -313,8 +323,17 @@
       <circle cx="97" cy="125" r="1.6" class="p-chip"/><circle cx="103" cy="129" r="1.6" class="p-chip"/><circle cx="98" cy="132" r="1.3" class="p-chip"/>
     </g>
 
-    <g class="p-arm-l"><ellipse cx="42" cy="133" rx="8.5" ry="14" transform="rotate(18 42 133)" class="p-arm" fill="url(#${id('limb')})"/></g>
-    <g class="p-arm-r"><ellipse cx="158" cy="133" rx="8.5" ry="14" transform="rotate(-18 158 133)" class="p-arm" fill="url(#${id('limb')})"/></g>
+    <!-- bonked by a teammate's bat / gloves: lump + bandage (shown with .swollen) -->
+    <g class="p-lump">
+      <ellipse cx="124" cy="66" rx="10" ry="8" class="p-lump-bump"/>
+      <rect x="70" y="68" width="24" height="7" rx="3.5" transform="rotate(-28 82 71.5)" class="p-bandage"/>
+      <rect x="70" y="68" width="24" height="7" rx="3.5" transform="rotate(28 82 71.5)" class="p-bandage"/>
+    </g>
+    <g class="p-arm-l"><ellipse cx="42" cy="133" rx="8.5" ry="14" transform="rotate(18 42 133)" class="p-arm" fill="url(#${id('limb')})"/>
+      <g class="acc acc-glove"><circle cx="37" cy="149" r="12.5" class="p-glove"/><rect x="30" y="137" width="16" height="5" rx="2" transform="rotate(18 38 139.5)" class="p-glove-cuff"/></g></g>
+    <g class="p-arm-r"><ellipse cx="158" cy="133" rx="8.5" ry="14" transform="rotate(-18 158 133)" class="p-arm" fill="url(#${id('limb')})"/>
+      <g class="acc acc-glove"><circle cx="163" cy="149" r="12.5" class="p-glove"/><rect x="154" y="137" width="16" height="5" rx="2" transform="rotate(-18 162 139.5)" class="p-glove-cuff"/></g>
+      <g class="acc acc-bat"><path d="M158 152 L163 154 L185 104 Q187 96 180 94 Q173 93 172 101 Z" class="p-bat"/><circle cx="160.5" cy="154" r="3.2" class="p-bat-knob"/></g></g>
 
     <!-- Cyborg AI holds the Cyborg ERP flag -->
     <g class="sp sp-cyborgai">
@@ -402,6 +421,8 @@
     <rect x="165.5" y="42" width="5" height="12" rx="2.5" class="p-ex-mark"/>
     <circle cx="168" cy="59" r="2.8" class="p-ex-mark"/>
   </g>
+
+  <text class="p-msg" x="18" y="62">💬</text>
 
   <g class="p-zzz">
     <text x="146" y="62" style="--d:0s">z</text>

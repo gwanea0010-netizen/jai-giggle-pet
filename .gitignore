@@ -4,6 +4,7 @@ node_modules/
 # build output
 dist/
 build/pet-hook.exe
+build/pet-monitor.exe
 
 # local notes & secrets (the vault lives in %APPDATA%, this is just a safety net)
 PROMPT.md

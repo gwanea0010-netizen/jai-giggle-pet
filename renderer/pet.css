@@ -183,6 +183,8 @@
 .p-note { font: 700 18px "Segoe UI Symbol", "Segoe UI", sans-serif; fill: #7a5cff; opacity: 0; }
 .p-note:nth-child(2n) { fill: #22a83a; }
 .p-heart { fill: #ff5c8a; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.p-msg { display: none; font-size: 22px; transform-box: fill-box; transform-origin: center; }
+.pet.has-msg .p-msg { display: inline; animation: pulse .8s ease-in-out infinite alternate; }
 .p-exclaim { opacity: 0; transform-origin: 168px 52px; transform: scale(0); transition: transform .2s, opacity .2s; }
 .p-ex-bg { fill: #ffd23f; stroke: var(--ink); stroke-width: 2.5; }
 .p-ex-mark { fill: var(--ink); }
@@ -205,7 +207,24 @@
 .pet[data-body="holi"] .acc-holi,
 .pet[data-prop="diya"] .acc-diya,
 .pet[data-prop="gift"] .acc-gift,
-.pet[data-prop="flag"] .acc-flag { display: inline; }
+.pet[data-prop="flag"] .acc-flag,
+.pet[data-prop="bat"] .acc-bat,
+.pet[data-prop="gloves"] .acc-glove { display: inline; }
+.p-bat { fill: #d9a066; stroke: #8a5a2b; stroke-width: 1.5; stroke-linejoin: round; }
+.p-bat-knob { fill: #8a5a2b; }
+.p-glove { fill: #e5484d; stroke: #9e2a2f; stroke-width: 1.5; }
+.p-glove-cuff { fill: #fff; stroke: #c9ced8; stroke-width: 1; }
+
+/* bonked: puffed up with a lump for a while */
+.p-lump { display: none; }
+.pet.swollen .p-lump { display: inline; }
+.p-lump-bump { fill: #ff8f8f; stroke: #d9534f; stroke-width: 1.5; }
+.p-bandage { fill: #f6dfb8; stroke: #c9a76f; stroke-width: 1; }
+.pet { transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); transform-origin: 50% 100%; }
+.pet.swollen { transform: scale(1.2, 1.08); }
+/* the visitor swings its bat / punches */
+.s-bonk .p-arm-r { animation: bonkSwing .3s ease-in-out 4 alternate; }
+@keyframes bonkSwing { from { transform: rotate(25deg); } to { transform: rotate(-85deg); } }
 
 .p-shirt { fill: #1d3f91; stroke: #102a66; stroke-width: 2; stroke-linejoin: round; }
 .acc-tshirt .p-logo .lg-a { stroke: #b8c8ff; }
@@ -472,3 +491,14 @@
   100% { opacity: 0; transform: translateY(-36px) scale(.9); }
 }
 @keyframes bulb { from { opacity: .55; } to { opacity: 1; } }
+
+/* Lite mode (low-end PCs, see pet-svg.js): rendering is software-only, so every animated
+   frame repaints the whole SVG on the CPU. Drop glow filters and purely decorative loops;
+   the pet's own moves (breathe, wag, walk, cheer) stay. */
+.lite .pet * { filter: none !important; }
+.lite .p-stars path, .lite .p-sun-rays, .lite .p-cloud path, .lite .p-steam,
+.lite .p-ai-halo, .lite .p-ai-glow, .lite .p-ai-core, .lite .p-bulb,
+.lite .p-flame, .lite .p-flag, .lite .p-ai-flag, .lite .p-cape { animation: none !important; }
+.lite .p-stars path { opacity: .6; }
+/* 24 updates per cycle instead of 60 fps: unchanged frames skip the repaint (measured ~16% -> ~6% of a core idle). */
+.lite .pet, .lite .pet * { animation-timing-function: steps(24) !important; }

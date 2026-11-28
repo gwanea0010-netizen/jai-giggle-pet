@@ -167,6 +167,7 @@
 
   const BADGE = Object.fromEntries(PET_ACHIEVEMENTS.ACHIEVEMENTS.map((a) => [a.id, a]));
 
+  let inviteText = '';
   async function refreshTeam() {
     const t = await api.teamGet();
     $('team-setup').hidden = !!t.mode;
@@ -180,6 +181,11 @@
       : t.mode === 'cloud' ? `☁️ Supabase · ${t.cloudUrl.replace(/^https?:\/\//, '')}` : `📁 ${t.folder}`;
     $('team-folder').className = `status ${t.error ? 'bad' : 'muted'}`;
     $('team-open').hidden = t.mode !== 'folder';
+    $('invite-row').hidden = !t.code;
+    $('team-code-show').textContent = t.code || '';
+    inviteText = `Join my Giggles Pet team! 🐾
+1. Install: ${t.download}
+2. Pet → Settings → Team → enter code: ${t.code}`;
     const members = [...t.members];
     teamMembers = t.members.filter((m) => m.id !== t.me);
     renderNeighbors();
@@ -262,6 +268,16 @@
   $('team-leave').addEventListener('click', async () => { await api.teamLeave(); refreshTeam(); });
   $('team-refresh').addEventListener('click', refreshTeam);
   $('team-open').addEventListener('click', () => api.teamOpen());
+  $('team-invite').addEventListener('click', async () => {
+    const b = $('team-invite');
+    try {
+      await navigator.clipboard.writeText(inviteText);
+      b.textContent = '✅ Copied! Paste it in chat';
+    } catch {
+      b.textContent = '⚠️ Copy failed, select the code';
+    }
+    setTimeout(() => (b.textContent = '📋 Copy invite'), 2500);
+  });
   setInterval(() => document.querySelector('[data-panel="team"].active') && refreshTeam(), 30000);
 
   // ---------- badges ----------
