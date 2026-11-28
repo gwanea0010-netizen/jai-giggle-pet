@@ -73,6 +73,11 @@
       setTimeout(() => !leaving && (setState('idle'), look('open', 'smile')), 700);
       stayTimer = setTimeout(goHome, STAY_MS);
     }
+    if (ev === 'fight' && !leaving) {
+      bubble.classList.remove('show');
+      wrap.style.opacity = '0'; // inside the host's dust cloud
+      setTimeout(() => (wrap.style.opacity = ''), 2400);
+    }
     if (ev === 'bonk' && !leaving) {
       setState('bonk');
       look('happy', 'grin');

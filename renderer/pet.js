@@ -496,6 +496,22 @@
         setTimeout(() => (state === 'working' || state === 'idle') && setLook('open', 'smile'), 2500);
         break;
       }
+      case 'fight': {
+        if (awayMode || ['fly', 'aim'].includes(state)) break;
+        hideBubble();
+        const cloud = document.getElementById('fight');
+        cloud.dataset.side = detail || '';
+        cloud.classList.add('show');
+        document.body.classList.add('in-fight'); // both pets are "inside" the cloud
+        let hits = 0;
+        const sfx = setInterval(() => play(hits++ % 2 ? 'pop' : 'boing'), 280);
+        setTimeout(() => {
+          clearInterval(sfx);
+          cloud.classList.remove('show');
+          document.body.classList.remove('in-fight');
+        }, 2400);
+        break;
+      }
       case 'bonked': {
         if (['fly', 'aim'].includes(state)) break;
         setState('dizzy');
@@ -831,6 +847,10 @@
       applyHeldGift();
       const g = PET_ACCESSORIES.giftInfo(next.visitGift);
       if (g && booted) showBubble(`${g.emoji} I'll take ${g.name} on my next visit!`, { sub: '🎁 Gift ready', cls: 'tip', ms: 3500 });
+    }
+    if ('fightMode' in next && booted) {
+      setLook(next.fightMode ? 'open' : 'happy', next.fightMode ? 'flat' : 'smile');
+      showBubble(next.fightMode ? '🥊 Fight mode ON! Throw me at a teammate 😤' : '🕊️ Fight mode off. Friendly visits only', { sub: '🥊 Fight mode', cls: 'tip', ms: 3500 });
     }
     if ('dayNight' in next && booted) applySky();
     document.documentElement.style.setProperty('--s', S.scale);

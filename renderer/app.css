@@ -113,3 +113,22 @@ html, body {
 .dots span:nth-child(2) { animation-delay: .2s; }
 .dots span:nth-child(3) { animation-delay: .4s; }
 @keyframes dot { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }
+
+/* Fight dust cloud (a teammate's pet in fight mode, or with a bat / gloves) */
+#fight { display: none; position: absolute; bottom: calc(20px * var(--s, 1)); width: calc(210px * var(--s, 1)); height: calc(150px * var(--s, 1));
+  left: 50%; margin-left: calc(-105px * var(--s, 1)); border-radius: 50%; background: #eef1f6; border: 3px solid #c3cad6;
+  box-shadow: calc(-50px * var(--s, 1)) calc(20px * var(--s, 1)) 0 -18px #e3e7ee, calc(55px * var(--s, 1)) calc(15px * var(--s, 1)) 0 -14px #e3e7ee;
+  animation: dust .12s linear infinite alternate; pointer-events: none; }
+#fight[data-side="left"] { margin-left: calc(-165px * var(--s, 1)); }
+#fight[data-side="right"] { margin-left: calc(-45px * var(--s, 1)); }
+#fight.show { display: block; }
+#fight i { position: absolute; font-style: normal; font-size: calc(38px * var(--s, 1)); animation: pow .5s ease-out infinite; }
+#fight i:nth-child(1) { left: 8%; top: 10%; }
+#fight i:nth-child(2) { left: 60%; top: 2%; animation-delay: .1s; }
+#fight i:nth-child(3) { left: 38%; top: 38%; animation-delay: .2s; }
+#fight i:nth-child(4) { left: 75%; top: 50%; animation-delay: .3s; }
+#fight i:nth-child(5) { left: 15%; top: 58%; animation-delay: .15s; }
+#fight i:nth-child(6) { left: 48%; top: 70%; animation-delay: .35s; }
+@keyframes dust { from { transform: translate(-3px, 1px) rotate(-2deg); } to { transform: translate(3px, -2px) rotate(2deg); } }
+@keyframes pow { 0% { transform: scale(.3); opacity: 0; } 30% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
+.in-fight #pet-wrap { opacity: 0; }

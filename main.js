@@ -98,6 +98,7 @@ const DEFAULTS = {
   neighborsLeft: [],
   neighborsRight: [],
   visitGift: '', // "treat:flowers" / "acc:crown": carried on the next visit, then cleared
+  fightMode: false, // thrown pet picks a (cartoon) fight with the teammate's pet
   badges: [],
   memberId: '',
   hooksWanted: true,
@@ -113,7 +114,7 @@ const DEFAULTS = {
 };
 const VAULT_LOCK_OPTIONS = ['manual', 'winlock', '5', '15', '60'];
 const EDITABLE = ['ownerName', 'petName', 'species', 'scale', 'sound', 'volume', 'notifications', 'roam', 'media', 'tipsEvery', 'startWithWindows', 'teamFolder', 'updateSource', 'autoUpdate', 'codeHelper', 'vaultAutoLock', 'vaultHints',
-  'teamMode', 'cloudUrl', 'cloudKey', 'teamCode', 'weatherCity', 'dayNight', 'visitGift'];
+  'teamMode', 'cloudUrl', 'cloudKey', 'teamCode', 'weatherCity', 'dayNight', 'visitGift', 'fightMode'];
 const PUBLIC_KEYS = ['ownerName', 'petName', 'species', 'equipped', 'teamFolder', 'teamMode', 'teamCode'];
 const LONG_TEXT = { teamFolder: 500, updateSource: 500, cloudUrl: 300, cloudKey: 2000, teamCode: 120, weatherCity: 80 };
 
@@ -855,6 +856,10 @@ function matchVaultSite(url) {
 }
 
 // ---------- walking ----------
+// Windows timers tick every ~15.6 ms, so setInterval(16) really fires every ~31 ms (choppy).
+// Move loops run at 8 ms (= one ~15.6 ms tick) and scale each step by the real time elapsed.
+const MOVE_MS = 8;
+const FRAME = 1000 / 60; // physics constants below are "per 60 fps frame"
 let walkTimer = null;
 
 function stopWalk() {
@@ -872,17 +877,22 @@ ipcMain.on('walk', (_e, dx) => {
   const target = Math.round(Math.min(workArea.x + workArea.width - b.width * 0.8, Math.max(workArea.x - b.width * 0.2, b.x + dx)));
   const dir = Math.sign(target - b.x);
   if (!dir) return broadcast('walk-done');
+  let fx = b.x; // keep the fractional position; getPosition() rounds
+  let last = performance.now();
   walkTimer = setInterval(() => {
-    const [x, y] = win.getPosition();
-    let nx = x + dir * 2;
-    const arrived = dir > 0 ? nx >= target : nx <= target;
-    if (arrived) nx = target;
-    safeSetPosition(win, nx, y);
+    const now = performance.now();
+    const dt = Math.min(4, (now - last) / FRAME);
+    last = now;
+    const y = win.getPosition()[1];
+    fx += dir * 2 * dt;
+    const arrived = dir > 0 ? fx >= target : fx <= target;
+    if (arrived) fx = target;
+    safeSetPosition(win, fx, y);
     if (arrived) {
       stopWalk();
       broadcast('walk-done');
     }
-  }, 16);
+  }, MOVE_MS);
 });
 ipcMain.on('walk-stop', stopWalk);
 
@@ -936,15 +946,19 @@ function flyWindow(target, vx, vy, opts = {}) {
   vy = Math.max(-130, Math.min(130, Number(vy) || 0));
   const startArea = areaAt(areas, x + w / 2, y + h / 2);
   let bounces = 0;
-  let frames = 0;
+  let frames = 0; // in 60 fps frames, so the 900-frame (15 s) safety limit stays the same
   let exiting = null; // 'left' | 'right' once it's flying off-screen
+  let last = performance.now();
 
   const timer = setInterval(() => {
     if (target.isDestroyed()) return clearInterval(timer);
-    frames++;
-    vy += G;
-    x += vx;
-    y += vy;
+    const now = performance.now();
+    const dt = Math.min(4, (now - last) / FRAME);
+    last = now;
+    frames += dt;
+    vy += G * dt;
+    x += vx * dt;
+    y += vy * dt;
 
     if (exiting) {
       // keep flying until it's completely off the outer edge
@@ -983,7 +997,7 @@ function flyWindow(target, vx, vy, opts = {}) {
         vy = 0;
         grounded = true;
       }
-      vx *= 0.82; // ground friction
+      vx *= Math.pow(0.82, dt); // ground friction
     }
 
     if (!safeSetPosition(target, x, y)) {
@@ -1010,7 +1024,7 @@ function flyWindow(target, vx, vy, opts = {}) {
       target.setBounds(box); // second pass: Windows applies the new monitor's DPI after the first move
       if (opts.onDone) opts.onDone({ bounces, crossed: area !== startArea && areas.length > 1 });
     }
-  }, 16);
+  }, MOVE_MS);
   return timer;
 }
 
@@ -1108,6 +1122,7 @@ function startVisit(side, motion) {
     ...petLook(),
     delay: via.length * HOP_DELAY,
     gift: gift ? { kind: gift.kind, id: gift.id } : null,
+    fight: !!settings.fightMode,
   })
     .then(() => { if (gift) updateSettings({ visitGift: '' }); }) // the gift is delivered once
     .catch(() => returnHome(null)); // couldn't send: come straight back
@@ -1152,6 +1167,42 @@ function returnHome(byName) {
 }
 
 const WEAPONS = { bat: '🏏 bat', gloves: '🥊 boxing gloves' };
+
+// Slides a window to (x, y) with a little hop.
+function hopWindow(target, x, y, ms, done) {
+  const [sx, sy] = target.getPosition();
+  const t0 = performance.now();
+  const timer = setInterval(() => {
+    if (target.isDestroyed()) return clearInterval(timer);
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    const e = 1 - Math.pow(1 - k, 3);
+    safeSetPosition(target, sx + (x - sx) * e, sy + (y - sy) * e - Math.sin(k * Math.PI) * 60);
+    if (k === 1) {
+      clearInterval(timer);
+      done();
+    }
+  }, MOVE_MS);
+}
+
+// The visitor hops next to our pet, a dust cloud hides both for a moment, then ours is bonked.
+function startFight(gw, who, weapon) {
+  const finish = () => {
+    if (gw.isDestroyed()) return;
+    gw.webContents.send('guest-event', 'bonk');
+    broadcast('pet-event', { state: 'bonked', detail: who, sub: weapon });
+  };
+  if (!win || win.isDestroyed() || away || dragTimer || flyTimer) return finish(); // our pet is busy: just the bonk
+  const hb = win.getBounds();
+  const gb = gw.getBounds();
+  const fromLeft = gb.x + gb.width / 2 < hb.x + hb.width / 2;
+  const x = Math.round(fromLeft ? hb.x - gb.width * 0.45 : hb.x + hb.width * 0.45);
+  hopWindow(gw, x, hb.y + hb.height - gb.height, 450, () => {
+    if (gw.isDestroyed()) return;
+    gw.webContents.send('guest-event', 'fight');
+    broadcast('pet-event', { state: 'fight', detail: fromLeft ? 'left' : 'right' });
+    setTimeout(finish, 2400);
+  });
+}
 
 // A teammate's pet arrives on our screen as a guest window.
 // flyby = true: it just zooms across our screen on its way to someone further down the row.
@@ -1219,15 +1270,9 @@ function spawnGuest(from, p, flyby = false) {
       onDone: () => {
         if (gw.isDestroyed()) return;
         gw.webContents.send('guest-event', 'landed');
-        // thrown while holding a bat / gloves: it bonks our pet, which puffs up for a while
-        const weapon = WEAPONS[p.equipped && p.equipped.prop];
-        if (weapon) {
-          setTimeout(() => {
-            if (gw.isDestroyed()) return;
-            gw.webContents.send('guest-event', 'bonk');
-            broadcast('pet-event', { state: 'bonked', detail: who, sub: weapon });
-          }, 1200);
-        }
+        // fight mode, or thrown while holding a bat / gloves: it fights our pet, which puffs up for a while
+        const weapon = WEAPONS[p.equipped && p.equipped.prop] || (p.fight ? '👊 punch' : '');
+        if (weapon) setTimeout(() => !gw.isDestroyed() && startFight(gw, who, weapon), 1000);
       },
     });
   });
@@ -1446,7 +1491,7 @@ ipcMain.on('drag-start', (e) => {
     if (cur.x !== x || cur.y !== y || cur.width !== size.w || cur.height !== size.h) {
       target.setBounds({ x, y, width: size.w, height: size.h });
     }
-  }, 16); // ~60 fps; faster only burns CPU on weak laptops
+  }, MOVE_MS); // one Windows timer tick (~15.6 ms); 16 here would mean ~31 ms
 });
 ipcMain.on('drag-end', (e) => {
   clearInterval(dragTimer);
@@ -1624,6 +1669,12 @@ ipcMain.on('context-menu', () => {
           click: () => updateSettings({ visitGift: `acc:${a.id}` }),
         })),
       ],
+    },
+    {
+      label: 'Fight mode 🥊 (thrown pet fights)',
+      type: 'checkbox',
+      checked: !!settings.fightMode,
+      click: () => updateSettings({ fightMode: !settings.fightMode }),
     },
     {
       label: 'Size',
