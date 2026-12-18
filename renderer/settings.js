@@ -157,7 +157,7 @@
     btn.disabled = true;
     btn.textContent = '⏳ Connecting…';
     $('cloud-error').textContent = '';
-    const r = await api.teamJoinCloud({ url: $('cloud-url').value, key: $('cloud-key').value, code: $('team-code').value });
+    const r = await api.teamJoinCloud({ url: $('cloud-url').value, key: $('cloud-key').value, code: codeFrom($('team-code').value) });
     btn.disabled = false;
     btn.textContent = '☁️ Join team';
     if (!r.ok) return ($('cloud-error').textContent = `❌ ${r.error}`);
@@ -168,6 +168,11 @@
   const BADGE = Object.fromEntries(PET_ACHIEVEMENTS.ACHIEVEMENTS.map((a) => [a.id, a]));
 
   let inviteText = '';
+  // the code box takes the code itself or a whole pasted invite message
+  const codeFrom = (raw) => {
+    const m = raw.match(/giggles-pet:\/\/join\/([^\s?]+)/) || raw.match(/enter code:\s*(\S+)/i);
+    try { return m ? decodeURIComponent(m[1]) : raw.trim(); } catch { return raw.trim(); }
+  };
   async function refreshTeam() {
     const t = await api.teamGet();
     $('team-setup').hidden = !!t.mode;
@@ -183,9 +188,7 @@
     $('team-open').hidden = t.mode !== 'folder';
     $('invite-row').hidden = !t.code;
     $('team-code-show').textContent = t.code || '';
-    inviteText = `Join my Giggles Pet team! 🐾
-1. Install: ${t.download}
-2. Pet → Settings → Team → enter code: ${t.code}`;
+    inviteText = t.invite || '';
     const members = [...t.members];
     teamMembers = t.members.filter((m) => m.id !== t.me);
     renderNeighbors();

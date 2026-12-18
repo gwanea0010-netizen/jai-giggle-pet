@@ -9,6 +9,10 @@
     { id: 'dino', name: 'Dino', blurb: 'Tiny but fierce' },
     { id: 'fox', name: 'Fox', blurb: 'Clever & quick' },
     { id: 'koala', name: 'Koala', blurb: 'Sleepy hugger' },
+    { id: 'puppy', name: 'Puppy', blurb: 'Floppy-eared best friend' },
+    { id: 'penguin', name: 'Penguin', blurb: 'Waddles with style' },
+    { id: 'frog', name: 'Froggy', blurb: 'Ribbit-sized joy' },
+    { id: 'unicorn', name: 'Unicorn', blurb: 'Pure sparkle magic' },
   ];
   if (typeof module !== 'undefined' && module.exports) module.exports = SPECIES;
   else root.PET_SPECIES = SPECIES;

@@ -41,3 +41,12 @@ body { overflow: hidden; }
   border: 1.5px solid var(--line); border-radius: 12px; padding: 9px 12px; outline: none;
 }
 .composer textarea:focus { border-color: var(--blue); }
+
+/* attachments */
+#attach { font-size: 18px; padding: 0 10px; }
+.file-img { display: block; max-width: 240px; max-height: 200px; border-radius: 8px; margin-bottom: 6px; cursor: pointer; }
+.file-chip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.file-chip b { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-chip small { opacity: .7; }
+.file-chip button { font-size: 12px; padding: 2px 8px; }
+.file-gone { opacity: .7; font-style: italic; margin-bottom: 4px; }

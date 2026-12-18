@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <!-- The real pet art and styles, so baked layers look exactly like the Electron pet. -->
+  <link rel="stylesheet" href="../../renderer/pet.css" />
+  <style>
+    html, body { margin: 0; background: transparent; overflow: hidden; }
+    #wrap { position: absolute; left: 45px; top: 45px; width: 300px; height: 300px; }
+    #wrap .pet { width: 100%; height: 100%; }
+  </style>
+  <style id="layer"></style>
+</head>
+<body>
+  <div id="wrap"></div>
+  <script>try { localStorage.setItem('lite', '0'); } catch {}</script>
+  <script src="../../renderer/species.js"></script>
+  <script src="../../renderer/accessories.js"></script>
+  <script src="../../renderer/pet-svg.js"></script>
+  <script>
+    document.getElementById('wrap').innerHTML = PetSVG('bake');
+    const pet = document.querySelector('svg.pet');
+    // One layer: species, data-* attributes, extra classes on the svg, and CSS saying what to show.
+    window.setup = ({ species, attrs, classes, css }) => {
+      for (const a of ['eyes', 'mouth', 'head', 'face', 'neck', 'body', 'prop']) pet.removeAttribute(`data-${a}`);
+      pet.dataset.species = species;
+      pet.dataset.eyes = 'open';
+      pet.dataset.mouth = 'smile';
+      for (const [k, v] of Object.entries(attrs || {})) pet.dataset[k] = v;
+      pet.setAttribute('class', ['pet', 's-idle', ...(classes || [])].join(' '));
+      document.getElementById('layer').textContent = `
+        *, *::before, *::after { animation: none !important; transition: none !important; }
+        svg.pet { visibility: hidden; }
+        .p-sky { display: none !important; }
+        ${css}`;
+      return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    };
+  </script>
+</body>
+</html>

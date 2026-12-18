@@ -75,6 +75,9 @@
       <text style="--d:0s" x="16" y="10">❄</text><text style="--d:1.2s" x="44" y="0">❄</text>
       <text style="--d:.6s" x="170" y="6">❄</text><text style="--d:1.8s" x="190" y="30">❄</text>
       <text style="--d:2.4s" x="8" y="60">❄</text>
+      <text style="--d:.9s" x="100" y="4">❄</text><text style="--d:3s" x="70" y="20">❄</text>
+      <text style="--d:1.5s" x="136" y="0">❄</text><text style="--d:3.4s" x="186" y="90">❄</text>
+      <text style="--d:2.7s" x="22" y="120">❄</text>
     </g>
   </g>
 
@@ -123,6 +126,24 @@
         <circle class="p-ear" cx="146" cy="84" r="25"/>
         <circle class="p-ear-in" cx="56" cy="86" r="14"/>
         <circle class="p-ear-in" cx="144" cy="86" r="14"/>
+      </g>
+      <g class="sp sp-frog">
+        <circle class="p-bump" cx="72" cy="70" r="20"/>
+        <circle class="p-bump" cx="128" cy="70" r="20"/>
+        <circle class="p-bump-in" cx="72" cy="70" r="11"/>
+        <circle class="p-bump-in" cx="128" cy="70" r="11"/>
+      </g>
+      <g class="sp sp-unicorn">
+        <path class="p-mane" d="M106 60 C128 44 158 56 156 86 C150 76 140 72 130 74 C140 82 144 94 140 106 C132 92 122 82 106 74 Z"/>
+        <path class="p-ear" d="M66 80 C60 64 64 52 72 50 C80 56 82 66 80 76 Z"/>
+        <path class="p-ear" d="M134 80 C140 64 136 52 128 50 C120 56 118 66 120 76 Z"/>
+        <path class="p-ear-in" d="M69 75 C66 64 68 58 72 56 C76 60 77 66 76 72 Z"/>
+        <path class="p-ear-in" d="M131 75 C134 64 132 58 128 56 C124 60 123 66 124 72 Z"/>
+        <path class="p-horn" d="M90 66 L100 18 L110 66 Z"/>
+        <path class="p-horn-line" d="M93 54 L107 50 M95 42 L105 39 M97 30 L103 28"/>
+      </g>
+      <g class="sp sp-penguin">
+        <path class="p-tuft" d="M96 62 C94 50 100 44 104 40 C104 48 108 52 106 62 Z"/>
       </g>
       <g class="sp sp-cyborgai">
         <line x1="100" y1="64" x2="100" y2="40" class="p-ai-antenna"/>
@@ -178,6 +199,13 @@
       <circle cx="100" cy="155" r="1.8" class="p-kurta-btn"/><circle cx="100" cy="162" r="1.8" class="p-kurta-btn"/><circle cx="100" cy="169" r="1.8" class="p-kurta-btn"/>
       <path d="M50 158 C70 166 130 166 150 158" class="p-kurta-hem"/>
     </g>
+    <g class="acc acc-sweater">
+      <path class="p-sweater" d="M56 148 C64 141 80 139 91 139 L100 146 L109 139 C120 139 136 141 144 148 L152 157 C144 169 125 175 100 175 C75 175 56 169 48 157 Z"/>
+      <path class="p-sweater-band" d="M52 156 C72 164 128 164 148 156"/>
+      <path class="p-sweater-tree" d="M100 147 L108 160 L103 160 L110 169 L90 169 L97 160 L92 160 Z"/>
+      <circle cx="100" cy="146" r="2.2" class="p-sweater-star"/>
+      <circle cx="68" cy="160" r="2" class="p-sweater-dot"/><circle cx="132" cy="160" r="2" class="p-sweater-dot"/>
+    </g>
     <g class="acc acc-holi">
       <circle cx="70" cy="86" r="7" fill="#ff4fa3"/><circle cx="130" cy="94" r="6" fill="#22c55e"/>
       <circle cx="58" cy="142" r="8" fill="#ffd23f"/><circle cx="142" cy="150" r="7" fill="#3b82f6"/>
@@ -188,6 +216,12 @@
     <g class="acc acc-bowtie">
       <path d="M100 151 L85 142 L85 160 Z M100 151 L115 142 L115 160 Z" class="p-bow"/>
       <circle cx="100" cy="151" r="4.2" class="p-bow-knot"/>
+    </g>
+    <g class="acc acc-bells">
+      <path d="M66 138 C80 147 120 147 134 138" class="p-bell-strap"/>
+      <circle cx="84" cy="146" r="5.5" class="p-bell"/><circle cx="100" cy="149" r="6.5" class="p-bell"/><circle cx="116" cy="146" r="5.5" class="p-bell"/>
+      <path d="M97 151 H103 M81 148 H87 M113 148 H119" class="p-bell-slit"/>
+      <path d="M92 142 L88 136 L96 139 Z M108 142 L112 136 L104 139 Z" class="p-holly"/>
     </g>
     <g class="acc acc-cape">
       <circle cx="68" cy="138" r="4" class="p-clasp"/><circle cx="132" cy="138" r="4" class="p-clasp"/>
@@ -201,6 +235,17 @@
       </g>
       <g class="sp sp-fox">
         <path class="p-mask" d="M60 118 C68 140 88 147 100 147 C112 147 132 140 140 118 C128 127 113 129 100 127 C87 129 72 127 60 118 Z"/>
+      </g>
+      <g class="sp sp-puppy">
+        <ellipse class="p-flop" cx="50" cy="104" rx="14" ry="28" transform="rotate(18 50 104)"/>
+        <ellipse class="p-flop" cx="150" cy="104" rx="14" ry="28" transform="rotate(-18 150 104)"/>
+        <ellipse class="p-patch" cx="121" cy="110" rx="17" ry="15"/>
+      </g>
+      <g class="sp sp-penguin">
+        <path class="p-pmask" d="M56 118 C56 90 82 84 100 98 C118 84 144 90 144 118 C144 142 122 152 100 152 C78 152 56 142 56 118 Z"/>
+      </g>
+      <g class="sp sp-unicorn">
+        <circle class="p-sparkle" cx="66" cy="96" r="2.4"/><circle class="p-sparkle" cx="138" cy="98" r="2"/><circle class="p-sparkle" cx="132" cy="88" r="1.4"/>
       </g>
       <g class="sp sp-panda">
         <ellipse class="p-dark" cx="79" cy="113" rx="16" ry="13" transform="rotate(-25 79 113)"/>
@@ -239,6 +284,8 @@
       <ellipse class="p-blush" cx="136" cy="129" rx="8.5" ry="4.5"/>
 
       <g class="sp sp-fox"><ellipse cx="100" cy="123" rx="4" ry="3" class="p-nose"/></g>
+      <g class="sp sp-puppy"><ellipse cx="100" cy="122" rx="7" ry="5" class="p-nose"/><ellipse cx="98" cy="120.5" rx="2" ry="1.3" fill="#fff" opacity=".5"/></g>
+      <g class="sp sp-penguin"><path d="M91 122 Q100 118 109 122 L100 131 Z" class="p-beak"/></g>
       <g class="sp sp-koala"><ellipse cx="100" cy="121" rx="8.5" ry="9.5" class="p-nose"/><ellipse cx="97" cy="117" rx="2.5" ry="2" fill="#fff" opacity=".35"/></g>
 
       <path class="p-mouth m-smile p-mline" d="M93 128 Q100 135 107 128"/>

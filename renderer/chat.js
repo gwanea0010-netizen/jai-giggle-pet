@@ -37,7 +37,7 @@
     $('thread-head').innerHTML = m
       ? `💬 ${esc(m.ownerName)} <small>${m.online ? '🟢 online' : '⚪ offline · they get it when their pet starts'}</small>`
       : '<span class="muted">Pick a teammate</span>';
-    for (const el of [$('text'), $('send'), ...document.querySelectorAll('[data-q]')]) el.disabled = !m;
+    for (const el of [$('text'), $('send'), $('attach'), ...document.querySelectorAll('[data-q]')]) el.disabled = !m;
   }
 
   const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -56,10 +56,65 @@
       const day = fmtDay(m.at);
       const sep = day !== lastDay ? `<div class="day">${day}</div>` : '';
       lastDay = day;
-      return `${sep}<div class="msg ${m.dir}">${esc(m.text)}<time>${fmtTime(m.at)}</time></div>`;
+      return `${sep}<div class="msg ${m.dir}">${m.file ? fileHtml(m) : ''}${esc(m.text)}<time>${fmtTime(m.at)}</time></div>`;
     }).join('');
     box.scrollTop = box.scrollHeight;
+    // photos load in the background (fetched and decrypted on first view)
+    box.querySelectorAll('img[data-file]').forEach(async (img) => {
+      const r = await C.file(img.dataset.file, 'url');
+      if (r.ok) { img.src = r.url; img.onload = () => (box.scrollTop = box.scrollHeight); } else img.replaceWith(Object.assign(document.createElement('span'), { className: 'file-gone', textContent: `🕒 ${r.error}` }));
+    });
   }
+
+  const FILE_TTL = 12 * 60 * 60 * 1000;
+  const fmtSize = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  function fileHtml(m) {
+    const f = m.file;
+    if (Date.now() - m.at > FILE_TTL) return `<div class="file-gone">🕒 ${esc(f.name)} expired</div>`;
+    const icon = /pdf/.test(f.type) ? '📕' : /image/.test(f.type) ? '🖼️' : /sheet|excel|csv/.test(f.type) ? '📊' : /word|document|text/.test(f.type) ? '📄' : '📎';
+    const photo = /^image\//.test(f.type) ? `<img class="file-img" data-file="${esc(f.id)}" alt="${esc(f.name)}" title="Click to open" data-open="${esc(f.id)}" />` : '';
+    return `${photo}<div class="file-chip">${icon} <b>${esc(f.name)}</b> <small>${fmtSize(f.size)}</small>
+      <button type="button" data-open="${esc(f.id)}">Open</button><button type="button" data-save="${esc(f.id)}">Save</button></div>`;
+  }
+  $('messages').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-open],[data-save]');
+    if (!b) return;
+    const r = await C.file(b.dataset.open || b.dataset.save, b.dataset.open ? 'open' : 'save');
+    if (!r.ok) $('error').textContent = `❌ ${r.error}`;
+  });
+
+  async function sendFile(file) {
+    if (!current || !file) return;
+    $('error').textContent = '';
+    if (file.size > 10 * 1024 * 1024) return ($('error').textContent = '❌ Files can be up to 10 MB');
+    $('send').disabled = true;
+    $('attach').disabled = true;
+    $('error').textContent = `⏳ Sending ${file.name}…`;
+    const data = new Uint8Array(await file.arrayBuffer());
+    const r = await C.sendFile(current, { name: file.name, type: file.type, data, caption: $('text').value });
+    $('send').disabled = false;
+    $('attach').disabled = false;
+    if (!r.ok) return ($('error').textContent = `❌ ${r.error}`);
+    $('error').textContent = '';
+    $('text').value = '';
+    loadThread();
+  }
+  $('attach').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', () => { sendFile($('file').files[0]); $('file').value = ''; });
+  // a screenshot (Win+Shift+S, PrtScn) pasted straight into the chat
+  $('text').addEventListener('paste', (e) => {
+    const item = [...(e.clipboardData?.items || [])].find((i) => i.kind === 'file');
+    if (!item) return;
+    e.preventDefault();
+    const f = item.getAsFile();
+    const name = f.name && f.name !== 'image.png' ? f.name : `screenshot-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+    sendFile(new File([f], name, { type: f.type || 'image/png' }));
+  });
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (e.dataTransfer.files[0]) sendFile(e.dataTransfer.files[0]);
+  });
 
   async function select(id) {
     current = id;

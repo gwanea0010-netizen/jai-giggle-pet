@@ -48,6 +48,26 @@
   --limb: #7c858f; --limb-light: #a7b0ba;
   --belly: #e9edf1; --ear-in: #f6dfe6; --blush: #ff9bb3;
 }
+.pet[data-species="puppy"] {
+  --body: #f2c98f; --body-light: #ffe6bf; --rim: #d9a35f;
+  --limb: #c98a4b; --limb-light: #e5ad70;
+  --belly: #fff6e8; --ear-in: #ffb3a7; --blush: #ff8f8f;
+}
+.pet[data-species="penguin"] {
+  --body: #33405e; --body-light: #5d6d94; --rim: #1f2a42;
+  --limb: #ffa53d; --limb-light: #ffc970;
+  --belly: #ffffff; --blush: #ff9bb3;
+}
+.pet[data-species="frog"] {
+  --body: #7fd858; --body-light: #c0f59a; --rim: #4caa38;
+  --limb: #4caa38; --limb-light: #7fd858;
+  --belly: #f3ffd9; --blush: #ff8fa3; --accent: #ffd23f;
+}
+.pet[data-species="unicorn"] {
+  --body: #fbf5ff; --body-light: #ffffff; --rim: #e0cff2;
+  --limb: #e6d4f7; --limb-light: #f8efff;
+  --belly: #ffffff; --ear-in: #ffb3d9; --blush: #ff8fc7;
+}
 
 .pet { overflow: visible; display: block; }
 .pet .sp { display: none; }
@@ -58,6 +78,10 @@
 .pet[data-species="dino"] .sp-dino,
 .pet[data-species="fox"] .sp-fox,
 .pet[data-species="koala"] .sp-koala,
+.pet[data-species="puppy"] .sp-puppy,
+.pet[data-species="penguin"] .sp-penguin,
+.pet[data-species="frog"] .sp-frog,
+.pet[data-species="unicorn"] .sp-unicorn,
 .pet[data-species="cyborgai"] .sp-cyborgai { display: inline; }
 
 /* Cyborg AI */
@@ -96,6 +120,19 @@
 .sp-koala .p-ear { stroke: #c7ced6; stroke-width: 3; }
 .pet[data-species="koala"] .p-mouth { transform: translateY(8px); }
 .pet[data-species="fox"] .p-mouth { transform: translateY(2px); }
+.pet[data-species="puppy"] .p-mouth { transform: translateY(3px); }
+.pet[data-species="penguin"] .p-mouth { transform: translateY(8px); }
+.sp-puppy .p-flop { fill: #a8662f; }
+.sp-puppy .p-patch { fill: #e0a868; opacity: .7; }
+.sp-penguin .p-pmask { fill: #ffffff; }
+.sp-penguin .p-tuft { fill: #33405e; }
+.p-beak { fill: #ffa53d; stroke: #e67e12; stroke-width: 1.2; stroke-linejoin: round; }
+.sp-frog .p-bump { fill: var(--body); stroke: var(--rim); stroke-width: 2; }
+.sp-frog .p-bump-in { fill: #ffffff; }
+.p-horn { fill: #ffd23f; stroke: #e6a800; stroke-width: 1.5; stroke-linejoin: round; }
+.p-horn-line { stroke: #e6a800; stroke-width: 1.6; stroke-linecap: round; fill: none; }
+.p-mane { fill: #c79bff; stroke: #a774f0; stroke-width: 1.5; }
+.p-sparkle { fill: #ff8fc7; }
 @keyframes tailWag { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-8deg); } }
 
 /* ---------- Parts ---------- */
@@ -205,6 +242,8 @@
 .pet[data-body="tshirt"] .acc-tshirt,
 .pet[data-body="kurta"] .acc-kurta,
 .pet[data-body="holi"] .acc-holi,
+.pet[data-body="sweater"] .acc-sweater,
+.pet[data-neck="bells"] .acc-bells,
 .pet[data-prop="diya"] .acc-diya,
 .pet[data-prop="gift"] .acc-gift,
 .pet[data-prop="flag"] .acc-flag,
@@ -234,6 +273,15 @@
 .p-kurta-hem { fill: none; stroke: #ffd23f; stroke-width: 2.5; stroke-dasharray: 2 3; }
 .acc-holi circle { opacity: .8; }
 .p-star-glass { fill: rgba(255, 210, 63, .28); stroke: #f5b301; stroke-width: 2.6; stroke-linejoin: round; }
+.p-sweater { fill: #d6303b; stroke: #a51e28; stroke-width: 2; stroke-linejoin: round; }
+.p-sweater-band { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 4 3; }
+.p-sweater-tree { fill: #1f9d4c; stroke: #136b33; stroke-width: 1; stroke-linejoin: round; }
+.p-sweater-star { fill: #ffd23f; }
+.p-sweater-dot { fill: #fff; }
+.p-bell-strap { fill: none; stroke: #d6303b; stroke-width: 4; stroke-linecap: round; }
+.p-bell { fill: #ffd23f; stroke: #c99700; stroke-width: 1.4; }
+.p-bell-slit { stroke: #8a6a00; stroke-width: 1.4; stroke-linecap: round; }
+.p-holly { fill: #1f9d4c; }
 .p-santa { fill: #e5484d; stroke: #b8323a; stroke-width: 2; stroke-linejoin: round; }
 .p-santa-trim { fill: #fff; stroke: #e2e2e8; stroke-width: 1.5; }
 .p-diya { fill: #c8642d; stroke: #8a3f17; stroke-width: 1.5; }

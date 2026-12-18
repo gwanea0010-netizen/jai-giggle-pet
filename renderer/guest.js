@@ -78,6 +78,12 @@
       wrap.style.opacity = '0'; // inside the host's dust cloud
       setTimeout(() => (wrap.style.opacity = ''), 2400);
     }
+    if (ev === 'shield-hit' && !leaving) {
+      setState('dizzy');
+      look('dizzy', 'o');
+      say('Boing?! A shield! 😵', `${info.ownerName}'s ${info.petName}`, 1600);
+      play('boing');
+    }
     if (ev === 'bonk' && !leaving) {
       setState('bonk');
       look('happy', 'grin');

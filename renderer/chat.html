@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:" />
   <title>Team chat</title>
   <link rel="stylesheet" href="pet.css" />
   <link rel="stylesheet" href="settings.css" />
@@ -27,11 +27,13 @@
         <button data-q="🎉 Great job!">🎉 Great job!</button>
       </div>
       <form class="composer" id="composer">
-        <textarea id="text" rows="2" maxlength="500" placeholder="Type a message… (Enter to send, Shift+Enter for a new line)"></textarea>
+        <button type="button" id="attach" title="Send a photo, PDF or document (up to 10 MB)">📎</button>
+        <input type="file" id="file" hidden />
+        <textarea id="text" rows="2" maxlength="500" placeholder="Type a message… (Enter to send · paste a screenshot with Ctrl+V · drop a file)"></textarea>
         <button class="primary" id="send" type="submit">Send</button>
       </form>
       <p class="error-text pad" id="error"></p>
-      <p class="hint pad ttl">🕒 Messages disappear after 24 hours · 🔒 encrypted with your team code</p>
+      <p class="hint pad ttl">🕒 Messages disappear after 24 hours, files after 12 · 🔒 encrypted with your team code</p>
     </section>
   </div>
   <script src="species.js"></script>

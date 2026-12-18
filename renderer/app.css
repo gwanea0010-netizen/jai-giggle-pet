@@ -132,3 +132,11 @@ html, body {
 @keyframes dust { from { transform: translate(-3px, 1px) rotate(-2deg); } to { transform: translate(3px, -2px) rotate(2deg); } }
 @keyframes pow { 0% { transform: scale(.3); opacity: 0; } 30% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
 .in-fight #pet-wrap { opacity: 0; }
+
+/* Shield: a glowing bubble that pops up when a teammate's pet tries to fight us */
+#shield { display: none; position: absolute; left: 50%; bottom: calc(10px * var(--s, 1)); width: calc(200px * var(--s, 1)); height: calc(200px * var(--s, 1));
+  margin-left: calc(-100px * var(--s, 1)); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .55), rgba(79, 243, 255, .18) 45%, rgba(42, 95, 204, .28) 75%, rgba(42, 95, 204, 0) 76%);
+  border: 3px solid rgba(79, 243, 255, .85); box-shadow: 0 0 18px rgba(79, 243, 255, .8), inset 0 0 22px rgba(79, 243, 255, .6); }
+#shield.show { display: block; animation: shieldUp 1.6s ease-out forwards; }
+@keyframes shieldUp { 0% { transform: scale(.4); opacity: 0; } 15% { transform: scale(1.08); opacity: 1; } 30% { transform: scale(.96); } 45% { transform: scale(1.03); } 80% { opacity: 1; } 100% { transform: scale(1); opacity: 0; } }

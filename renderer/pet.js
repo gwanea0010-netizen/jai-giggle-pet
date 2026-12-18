@@ -512,6 +512,19 @@
         }, 2400);
         break;
       }
+      case 'shield': {
+        // a teammate's pet tried to fight us and bounced off the shield
+        const sh = document.getElementById('shield');
+        sh.classList.remove('show');
+        void sh.offsetWidth; // restart the animation
+        sh.classList.add('show');
+        setTimeout(() => sh.classList.remove('show'), 1700);
+        setLook('happy', 'grin');
+        showBubble(`🛡️ Shield up! ${detail} bounced right off!`, { sub: `🔄 Reverse spell · ${sub || ''}`, cls: 'tip long', ms: 4000 });
+        play('boing');
+        break;
+      }
+      case 'reflected':
       case 'bonked': {
         if (['fly', 'aim'].includes(state)) break;
         setState('dizzy');
@@ -519,7 +532,9 @@
         pet.classList.add('swollen');
         clearTimeout(swellTimer);
         swellTimer = setTimeout(() => pet.classList.remove('swollen'), 45000);
-        showBubble(`🤕 Ouch! ${detail} bonked me with a ${sub}!`, { sub: '💥 BONK', cls: 'tip long', ms: 5000 });
+        showBubble(ev === 'reflected'
+          ? `🤕 Ouch! ${detail}'s pet had a shield and used a reverse spell, so I bonked myself!`
+          : `🤕 Ouch! ${detail} bonked me with a ${sub}!`, { sub: ev === 'reflected' ? '🛡️🔄 Reverse spell' : '💥 BONK', cls: 'tip long', ms: 6000 });
         play('boing');
         after(2500, settle);
         break;
@@ -694,7 +709,8 @@
   function applySky() {
     const t = S.dayNight === false ? '' : timeOfDay();
     for (const x of ['night', 'morning', 'evening', 'day']) pet.classList.toggle(`tod-${x}`, t === x);
-    for (const k of ['clear', 'cloudy', 'fog', 'rain', 'storm', 'snow', 'hot', 'cold']) pet.classList.toggle(`wx-${k}`, !!wx && wx.kind === k);
+    const xmasSnow = S.snowfall !== false && new Date().getMonth() === 11; // December snowfall
+    for (const k of ['clear', 'cloudy', 'fog', 'rain', 'storm', 'snow', 'hot', 'cold']) pet.classList.toggle(`wx-${k}`, (k === 'snow' && xmasSnow) || (!!wx && wx.kind === k));
     pet.classList.toggle('wx-day', !!wx && wx.isDay);
     if (t !== lastTod) {
       if (lastTod && t === 'night' && state === 'idle') {
@@ -848,11 +864,15 @@
       const g = PET_ACCESSORIES.giftInfo(next.visitGift);
       if (g && booted) showBubble(`${g.emoji} I'll take ${g.name} on my next visit!`, { sub: '🎁 Gift ready', cls: 'tip', ms: 3500 });
     }
+    if ('shield' in next && booted) {
+      setLook('happy', next.shield ? 'grin' : 'smile');
+      showBubble(next.shield ? '🛡️ Shield ON! Fights will bounce right back' : 'Shield off', { sub: '🛡️ Shield', cls: 'tip', ms: 3500 });
+    }
     if ('fightMode' in next && booted) {
       setLook(next.fightMode ? 'open' : 'happy', next.fightMode ? 'flat' : 'smile');
       showBubble(next.fightMode ? '🥊 Fight mode ON! Throw me at a teammate 😤' : '🕊️ Fight mode off. Friendly visits only', { sub: '🥊 Fight mode', cls: 'tip', ms: 3500 });
     }
-    if ('dayNight' in next && booted) applySky();
+    if (('dayNight' in next || 'snowfall' in next) && booted) applySky();
     document.documentElement.style.setProperty('--s', S.scale);
     Sfx.setVolume(S.volume);
     if (!S.media) clearMedia();

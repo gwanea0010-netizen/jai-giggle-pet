@@ -70,6 +70,8 @@ contextBridge.exposeInMainWorld('pet', {
     state: () => ipcRenderer.invoke('chat:state'),
     thread: (withId) => ipcRenderer.invoke('chat:thread', withId),
     send: (to, text) => ipcRenderer.invoke('chat:send', { to, text }),
+    sendFile: (to, file) => ipcRenderer.invoke('chat:send-file', { to, ...file }),
+    file: (id, mode) => ipcRenderer.invoke('chat:file', { id, mode }),
     open: (withId) => ipcRenderer.send('chat:open', withId),
     onUpdate: on('chat-update'),
     onSelect: on('chat-select'),

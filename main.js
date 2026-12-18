@@ -20,6 +20,7 @@ const teamcloud = require('./lib/teamcloud.js');
 const ACH = require('./renderer/achievements.js');
 const weather = require('./lib/weather.js');
 const chat = require('./lib/chat.js');
+const crypto = require('crypto');
 
 // The installed app ships a small native hook (no Node.js needed on the machine).
 const HOOK_COMMAND = app.isPackaged
@@ -64,6 +65,11 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
+// Native pet mode: `--ui=settings|wardrobe|team|vault|chat` opens just that window, with no pet,
+// no Claude Code server and no team inbox (the native Rust pet draws the pet and owns the inbox).
+const uiArg = (argv) => (argv.find((a) => a.startsWith('--ui=')) || '').slice(5);
+const UI_ONLY = uiArg(process.argv);
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
   process.exit(0);
@@ -99,6 +105,10 @@ const DEFAULTS = {
   neighborsRight: [],
   visitGift: '', // "treat:flowers" / "acc:crown": carried on the next visit, then cleared
   fightMode: false, // thrown pet picks a (cartoon) fight with the teammate's pet
+  snowfall: true, // December: snow falls around the pet
+  shieldsUsed: 0, // shields broken by blocked fights
+  shieldBase: null, // task total when shields arrived; 1 free + 1 per 50 tasks after it
+  shield: false, // fights bounce off and the attacker bonks itself back home ("reverse spell")
   badges: [],
   memberId: '',
   hooksWanted: true,
@@ -114,7 +124,7 @@ const DEFAULTS = {
 };
 const VAULT_LOCK_OPTIONS = ['manual', 'winlock', '5', '15', '60'];
 const EDITABLE = ['ownerName', 'petName', 'species', 'scale', 'sound', 'volume', 'notifications', 'roam', 'media', 'tipsEvery', 'startWithWindows', 'teamFolder', 'updateSource', 'autoUpdate', 'codeHelper', 'vaultAutoLock', 'vaultHints',
-  'teamMode', 'cloudUrl', 'cloudKey', 'teamCode', 'weatherCity', 'dayNight', 'visitGift', 'fightMode'];
+  'teamMode', 'cloudUrl', 'cloudKey', 'teamCode', 'weatherCity', 'dayNight', 'visitGift', 'fightMode', 'shield', 'snowfall'];
 const PUBLIC_KEYS = ['ownerName', 'petName', 'species', 'equipped', 'teamFolder', 'teamMode', 'teamCode'];
 const LONG_TEXT = { teamFolder: 500, updateSource: 500, cloudUrl: 300, cloudKey: 2000, teamCode: 120, weatherCity: 80 };
 
@@ -159,11 +169,23 @@ function loadSettings() {
 }
 
 let saveTimer = null;
+let loadedSettings = {}; // UI-only mode: what we read, so we only write back what the user changed
 function saveSettings(now) {
   clearTimeout(saveTimer);
   const write = () => {
     fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
-    fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
+    let out = settings;
+    if (UI_ONLY) {
+      // the native pet writes this file too (position, task counts, menu ticks): merge, don't clobber
+      let disk = {};
+      try { disk = JSON.parse(fs.readFileSync(settingsFile(), 'utf8').replace(/^\uFEFF/, '')); } catch { /* use ours */ }
+      out = { ...disk };
+      for (const k of Object.keys(settings)) {
+        if (JSON.stringify(settings[k]) !== JSON.stringify(loadedSettings[k])) out[k] = settings[k];
+      }
+      loadedSettings = JSON.parse(JSON.stringify(settings));
+    }
+    fs.writeFileSync(settingsFile(), JSON.stringify(out, null, 2));
   };
   if (now) write();
   else saveTimer = setTimeout(write, 300);
@@ -231,7 +253,16 @@ function broadcast(channel, data) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, data);
 }
 
+// 1 free shield, +1 for every 50 tasks done since shields arrived, minus the ones used up.
+const SHIELD_EVERY = 50;
+function shieldsLeft() {
+  const t = settings.stats.total, base = settings.shieldBase ?? t;
+  return Math.max(0, 1 + Math.floor(Math.max(0, t - base) / SHIELD_EVERY) - (settings.shieldsUsed || 0));
+}
+const nextShieldIn = () => SHIELD_EVERY - (Math.max(0, settings.stats.total - (settings.shieldBase ?? settings.stats.total)) % SHIELD_EVERY);
+
 function bumpStats(project = '') {
+  const shieldsBefore = shieldsLeft();
   const now = new Date();
   const today = now.toLocaleDateString('en-CA');
   if (settings.stats.date !== today) settings.stats = { ...settings.stats, date: today, today: 0 };
@@ -260,6 +291,8 @@ function bumpStats(project = '') {
     broadcast('settings', { equipped: settings.equipped });
     broadcast('pet-event', { state: 'unlock', detail: `${unlocked.emoji} ${unlocked.name}` });
   }
+
+  if (shieldsLeft() > shieldsBefore) broadcast('pet-event', { state: 'badge', detail: `🛡️ New shield! You have ${shieldsLeft()}`, sub: `+1 every ${SHIELD_EVERY} tasks` });
 
   saveSettings();
   if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('settings', settings);
@@ -420,6 +453,7 @@ function installUpdate() {
 
 // Auto-install once Claude has been quiet for a few minutes.
 setInterval(() => {
+  if (UI_ONLY) return;
   if (pendingUpdate && settings.autoUpdate && !installing && !updateKeepsFailing(pendingUpdate.version)
     && Date.now() - lastHookEvent > 3 * 60 * 1000) installUpdate();
 }, 30 * 1000);
@@ -1140,7 +1174,7 @@ ipcMain.on('visit:recall', () => {
 });
 
 // Our pet flies back in through the edge it left from.
-function returnHome(byName) {
+function returnHome(byName, reflected = false) {
   if (!away || !win || win.isDestroyed()) return;
   clearTimeout(away.timer);
   const { side } = away;
@@ -1162,6 +1196,8 @@ function returnHome(byName) {
       flyTimer = null;
       savePosition();
       broadcast('fly-done', { ...info, home: true });
+      // their shield sent our attack back at us
+      if (reflected) setTimeout(() => broadcast('pet-event', { state: 'reflected', detail: byName || 'Your teammate' }), 400);
     },
   });
 }
@@ -1186,6 +1222,13 @@ function hopWindow(target, x, y, ms, done) {
 
 // The visitor hops next to our pet, a dust cloud hides both for a moment, then ours is bonked.
 function startFight(gw, who, weapon) {
+  const g = [...guests.values()].find((x) => x.win === gw);
+  if (settings.shield && g && shieldsLeft() > 0) {
+    settings.shieldsUsed = (settings.shieldsUsed || 0) + 1; // each blocked fight breaks one shield
+    if (shieldsLeft() === 0) settings.shield = false;
+    saveSettings();
+    return shieldBlock(g, gw, who);
+  }
   const finish = () => {
     if (gw.isDestroyed()) return;
     gw.webContents.send('guest-event', 'bonk');
@@ -1202,6 +1245,22 @@ function startFight(gw, who, weapon) {
     broadcast('pet-event', { state: 'fight', detail: fromLeft ? 'left' : 'right' });
     setTimeout(finish, 2400);
   });
+}
+
+// Shield up: the attacker hops in, bounces off a glowing shield and is sent home "reflected",
+// where it bonks itself (its owner's pet shows the reverse spell).
+function shieldBlock(g, gw, who) {
+  const bounce = () => {
+    if (gw.isDestroyed()) return;
+    gw.webContents.send('guest-event', 'shield-hit');
+    broadcast('pet-event', { state: 'shield', detail: who, sub: shieldsLeft() ? `🛡️ ${shieldsLeft()} left` : `Shield broke! Next in ${nextShieldIn()} tasks` });
+    setTimeout(() => sendGuestHome(g, { reflected: true }), 1600);
+  };
+  if (!win || win.isDestroyed() || away || dragTimer || flyTimer) return bounce();
+  const hb = win.getBounds();
+  const gb = gw.getBounds();
+  const fromLeft = gb.x + gb.width / 2 < hb.x + hb.width / 2;
+  hopWindow(gw, Math.round(fromLeft ? hb.x - gb.width * 0.55 : hb.x + hb.width * 0.55), hb.y + hb.height - gb.height, 450, bounce);
 }
 
 // A teammate's pet arrives on our screen as a guest window.
@@ -1300,20 +1359,21 @@ ipcMain.on('guest:accept', (e) => {
 });
 
 // The guest flies back out the way it came, then tells its owner to bring it home.
-function sendGuestHome(g) {
+function sendGuestHome(g, extra = {}) {
   if (!g || g.leaving || g.win.isDestroyed()) return;
+  const back = { byName: settings.ownerName || 'A teammate', ...extra };
   g.leaving = true;
   g.win.webContents.send('guest-event', 'leaving');
   flyWindow(g.win, g.enteredFrom === 'left' ? -40 : 40, -16, {
     exit: (side) => side === g.enteredFrom,
     onExit: () => {
       if (!g.win.isDestroyed()) g.win.close();
-      sendTeamMessage(g.from, 'return', { byName: settings.ownerName || 'A teammate' }).catch(() => {});
+      sendTeamMessage(g.from, 'return', back).catch(() => {});
     },
     onDone: () => {
       // landed instead of leaving (shouldn't happen): just close it
       if (!g.win.isDestroyed()) g.win.close();
-      sendTeamMessage(g.from, 'return', { byName: settings.ownerName || 'A teammate' }).catch(() => {});
+      sendTeamMessage(g.from, 'return', back).catch(() => {});
     },
   });
 }
@@ -1356,10 +1416,69 @@ function receiveChat(from, p) {
     return; // sealed with a different team code
   }
   const fromName = String(p.fromName || memberName(from)).slice(0, 40);
-  const item = getChat().add({ with: from, withName: fromName, dir: 'in', text: body.text, at: Date.now() });
+  const item = getChat().add({ with: from, withName: fromName, dir: 'in', text: body.text, file: body.file, at: Date.now() });
+  const said = item.text || (item.file ? `📎 ${item.file.name}` : '');
   chatChanged(from);
-  broadcast('pet-event', { state: 'chat', detail: item.text, sub: fromName, from });
-  notify(`💬 ${fromName}`, item.text);
+  broadcast('pet-event', { state: 'chat', detail: said, sub: fromName, from });
+  notify(`💬 ${fromName}`, said);
+}
+
+// ---------- chat attachments (PDFs, documents, photos, pasted screenshots) ----------
+// Encrypted on this PC, uploaded in ~512 KB pieces (supabase/files.sql or the shared folder),
+// fetched by the receiver when they open it. Local copies and server copies go after 12 hours.
+const FILE_PART = 512 * 1024;
+const chatFilesDir = () => path.join(app.getPath('userData'), 'chat-files');
+const localFile = (f) => path.join(chatFilesDir(), `${f.id}__${f.name}`);
+
+function pruneChatFiles() {
+  let names = [];
+  try { names = fs.readdirSync(chatFilesDir()); } catch { return; }
+  for (const n of names) {
+    const p = path.join(chatFilesDir(), n);
+    try { if (Date.now() - fs.statSync(p).mtimeMs > chat.FILE_TTL_MS) fs.rmSync(p); } catch { /* in use */ }
+  }
+}
+
+async function sendChatFile(to, { name, type, data, caption } = {}) {
+  const be = teamBackend();
+  if (!be) throw new Error('Join a team first (Team tab)');
+  const buf = Buffer.from(data || []);
+  if (!buf.length) throw new Error('That file is empty');
+  if (buf.length > chat.MAX_FILE) throw new Error('Files can be up to 10 MB');
+  const sealed = chat.sealBytes(chatSecret(), buf);
+  const parts = Math.ceil(sealed.data.length / FILE_PART);
+  const file = chat.cleanFile({ id: crypto.randomUUID(), name, size: buf.length, type, parts, iv: sealed.iv, tag: sealed.tag });
+  for (let i = 0; i < parts; i++) {
+    const piece = sealed.data.subarray(i * FILE_PART, (i + 1) * FILE_PART).toString('base64');
+    if (be.kind === 'cloud') await teamcloud.filePut(be.cfg, file.id, i, piece);
+    else team.filePut(be.folder, file.id, i, piece);
+  }
+  const text = chat.cleanText(caption);
+  await sendTeamMessage(to, 'msg', { fromName: settings.ownerName || 'A teammate', ...chat.seal(chatSecret(), { text, file, at: Date.now() }) });
+  fs.mkdirSync(chatFilesDir(), { recursive: true });
+  fs.writeFileSync(localFile(file), buf); // our own copy, so we see what we sent
+  getChat().add({ with: to, withName: memberName(to), dir: 'out', text, file });
+  chatChanged(to);
+}
+
+// The decrypted bytes of an attachment: our local copy, or fetched and decrypted now.
+async function chatFileBytes(fileId) {
+  const item = getChat().items.find((m) => m.file && m.file.id === fileId);
+  if (!item) throw new Error('That message is gone');
+  const f = item.file;
+  try { return { f, buf: fs.readFileSync(localFile(f)) }; } catch { /* not here yet */ }
+  const be = teamBackend();
+  if (!be) throw new Error('Join a team first (Team tab)');
+  const pieces = [];
+  for (let i = 0; i < f.parts; i++) {
+    const b64 = be.kind === 'cloud' ? await teamcloud.fileGet(be.cfg, f.id, i) : team.fileGet(be.folder, f.id, i);
+    if (!b64) throw new Error('This file has expired (files are kept for 12 hours)');
+    pieces.push(Buffer.from(b64, 'base64'));
+  }
+  const buf = chat.openBytes(chatSecret(), f, Buffer.concat(pieces));
+  fs.mkdirSync(chatFilesDir(), { recursive: true });
+  fs.writeFileSync(localFile(f), buf);
+  return { f, buf };
 }
 
 function openChat(withId) {
@@ -1408,17 +1527,42 @@ ipcMain.handle('chat:send', async (_e, { to, text } = {}) => {
   }
 });
 ipcMain.on('chat:open', (_e, withId) => openChat(withId));
+ipcMain.handle('chat:send-file', async (_e, { to, name, type, data, caption } = {}) => {
+  try {
+    await sendChatFile(String(to), { name: String(name || 'file'), type: String(type || ''), data, caption });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: /pet_file_put|not found/i.test(err.message) ? 'Run supabase/files.sql in Supabase first' : err.message };
+  }
+});
+// 'url': a data URL (to show a photo), 'open': open with the default app, 'save': save as…
+ipcMain.handle('chat:file', async (e, { id, mode } = {}) => {
+  try {
+    const { f, buf } = await chatFileBytes(String(id));
+    if (mode === 'url') return { ok: true, url: `data:${f.type};base64,${buf.toString('base64')}` };
+    if (mode === 'save') {
+      const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: f.name });
+      if (!r.canceled && r.filePath) fs.writeFileSync(r.filePath, buf);
+      return { ok: true };
+    }
+    const err = await shell.openPath(localFile(f));
+    return err ? { ok: false, error: err } : { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
 
 // Chats vanish after 24 hours: clean the local history every hour (and refresh an open chat window).
 setInterval(() => {
   if (getChat().prune()) chatChanged('');
+  pruneChatFiles();
 }, 60 * 60 * 1000);
 
 // Check our inbox every few seconds while we're on a team.
 let inboxBusy = false;
 setInterval(async () => {
   const be = teamBackend();
-  if (!be || inboxBusy) return;
+  if (UI_ONLY || !be || inboxBusy) return; // in UI-only mode the native pet reads the inbox
   inboxBusy = true;
   try {
     const msgs = be.kind === 'cloud' ? await teamcloud.inbox(be.cfg, settings.memberId) : team.inbox(be.folder, settings.memberId);
@@ -1432,7 +1576,7 @@ setInterval(async () => {
       } else if (m.kind === 'thanks') {
         broadcast('pet-event', { state: 'thanks', detail: String(p.byName || 'Your teammate').slice(0, 40), sub: String(p.gift || '').slice(0, 60) });
       }
-      else if (m.kind === 'return' && away && m.from === away.to) returnHome(String(p.byName || '').slice(0, 40));
+      else if (m.kind === 'return' && away && m.from === away.to) returnHome(String(p.byName || '').slice(0, 40), p.reflected === true);
       else if (m.kind === 'poke') broadcast('pet-event', { state: 'poked', detail: String(p.byName || 'Someone').slice(0, 40) });
       else if (m.kind === 'msg') receiveChat(m.from, p);
     }
@@ -1597,11 +1741,12 @@ ipcMain.handle('team:get', async () => {
     error,
     // shown on the Team tab so you can invite people (only cloud teams have a code)
     code: be && be.kind === 'cloud' ? settings.teamCode : '',
-    download: `${require('./package.json').updateUrl}/Giggles-Pet-Setup.exe`,
+    invite: be && be.kind === 'cloud' ? inviteText() : '',
   };
 });
 // Join the Supabase leaderboard: verifies the URL/key/code by publishing our row first.
-ipcMain.handle('team:join-cloud', async (_e, { url, key, code } = {}) => {
+ipcMain.handle('team:join-cloud', (_e, opts = {}) => joinCloud(opts));
+async function joinCloud({ url, key, code } = {}) {
   const cfg = {
     url: String(url || TEAM_CLOUD_DEFAULTS.url || '').trim(),
     key: String(key || TEAM_CLOUD_DEFAULTS.key || '').trim(),
@@ -1614,7 +1759,47 @@ ipcMain.handle('team:join-cloud', async (_e, { url, key, code } = {}) => {
   }
   updateSettings({ teamMode: 'cloud', cloudUrl: url || '', cloudKey: key || '', teamCode: cfg.code });
   return { ok: true };
-});
+}
+
+// ---------- invite links: giggles-pet://join/<code> ----------
+const PROTOCOL = 'giggles-pet';
+const DOWNLOAD_URL = `${require('./package.json').updateUrl}/Giggles-Pet-Setup.exe`;
+function inviteLink() {
+  if (settings.teamMode !== 'cloud' || !settings.teamCode) return '';
+  const custom = settings.cloudUrl ? `?u=${encodeURIComponent(settings.cloudUrl)}&k=${encodeURIComponent(settings.cloudKey)}` : '';
+  return `${PROTOCOL}://join/${encodeURIComponent(settings.teamCode)}${custom}`;
+}
+function inviteText() {
+  return `Join my Giggles Pet team! 🐾
+1. Install: ${DOWNLOAD_URL}
+2. Click to join: ${inviteLink()}
+(or Pet → Settings → Team → paste this whole message as the team code)`;
+}
+// Windows starts us (or pokes the running pet) with the link as an argument.
+async function joinFromLink(argv) {
+  const raw = argv.find((a) => a.startsWith(`${PROTOCOL}://`));
+  if (!raw) return false;
+  let u;
+  try { u = new URL(raw); } catch { return true; }
+  const code = decodeURIComponent(u.pathname.replace(/^\/+/, '')).trim();
+  if (u.host !== 'join' || !code || code.length > 120) return true;
+  const url = u.searchParams.get('u') || '';
+  const key = u.searchParams.get('k') || '';
+  // a link can come from anyone: always ask, and say where a custom server would send our pet's data
+  const where = url ? `\nServer: ${url.replace(/^https?:\/\//, '').slice(0, 80)}` : '';
+  const current = settings.teamMode ? '\nYour pet will leave its current team.' : '';
+  const { response } = await dialog.showMessageBox({
+    type: 'question', buttons: ['Join team', 'Cancel'], defaultId: 0, cancelId: 1,
+    title: 'Giggles Pet', message: 'Join this Giggles Pet team?', detail: `Team code: ${code}${where}${current}`,
+  });
+  if (response !== 0) return true;
+  const r = await joinCloud({ url, key, code });
+  broadcast('pet-event', r.ok
+    ? { state: 'festival', detail: `🎉 Joined the team, ${settings.ownerName || 'friend'}!`, sub: '🏆 Say hi on the leaderboard' }
+    : { state: 'attention', detail: `Couldn't join: ${r.error}` });
+  if (r.ok) { publishTeam(); openSettings('team'); }
+  return true;
+}
 ipcMain.handle('team:pick', async () => {
   const res = await dialog.showOpenDialog(settingsWin || win, {
     title: 'Choose a folder your whole team can access',
@@ -1647,6 +1832,14 @@ ipcMain.on('context-menu', () => {
     { label: 'Settings ⚙️', click: () => openSettings('pet') },
     { label: 'Wardrobe 👕', click: () => openSettings('wardrobe') },
     { label: 'Team leaderboard 🏆', click: () => openSettings('team') },
+    {
+      label: 'Invite to team 🔗 (copy link)',
+      visible: !!inviteLink(),
+      click: () => {
+        clipboard.writeText(inviteText());
+        broadcast('pet-event', { state: 'badge', detail: '🔗 Invite copied!', sub: 'Paste it in WhatsApp or Teams' });
+      },
+    },
     { label: 'Password vault 🔐', click: openVault },
     { label: 'Message a teammate 💬', click: () => openChat() },
     {
@@ -1669,6 +1862,19 @@ ipcMain.on('context-menu', () => {
           click: () => updateSettings({ visitGift: `acc:${a.id}` }),
         })),
       ],
+    },
+    {
+      label: shieldsLeft() ? `Shield 🛡️ ×${shieldsLeft()} (fights bounce back)` : `Shield 🛡️ ×0 (next in ${nextShieldIn()} tasks)`,
+      type: 'checkbox',
+      enabled: shieldsLeft() > 0,
+      checked: !!settings.shield && shieldsLeft() > 0,
+      click: () => updateSettings({ shield: !settings.shield }),
+    },
+    {
+      label: 'Snowfall ❄️ (December)',
+      type: 'checkbox',
+      checked: settings.snowfall !== false,
+      click: () => updateSettings({ snowfall: settings.snowfall === false }),
     },
     {
       label: 'Fight mode 🥊 (thrown pet fights)',
@@ -1832,7 +2038,17 @@ function restartPet() {
 }
 
 // ---------- app lifecycle ----------
-app.on('second-instance', () => broadcast('pet-event', { state: 'hello' }));
+function openUi(which) {
+  if (which === 'vault') openVault();
+  else if (which === 'chat') openChat();
+  else openSettings(which === 'settings' ? 'pet' : which); // 'wardrobe' | 'team'
+}
+
+app.on('second-instance', async (_e, argv) => {
+  const ui = uiArg(argv);
+  if (ui) openUi(ui); // the native pet asked for one of our windows
+  else if (!(await joinFromLink(argv))) broadcast('pet-event', { state: 'hello' });
+});
 
 app.whenReady().then(() => {
   if (process.platform === 'win32') app.setAppUserModelId('Giggles Pet');
@@ -1842,6 +2058,11 @@ app.whenReady().then(() => {
   powerMonitor.on('lock-screen', lockOnWindowsLock);
   powerMonitor.on('suspend', lockOnWindowsLock);
   loadSettings();
+  loadedSettings = JSON.parse(JSON.stringify(settings));
+  if (settings.shieldBase == null) { settings.shieldBase = settings.stats.total; saveSettings(); }
+  if (app.isPackaged && !UI_ONLY) app.setAsDefaultProtocolClient(PROTOCOL); // invite links open the pet
+  pruneChatFiles(); // attachments older than 12 hours
+  if (UI_ONLY) return openUi(UI_ONLY); // just the window; closing it quits (window-all-closed)
   // Installed app: start with Windows by default (first run), and keep the startup entry
   // pointing at the current exe so the pet comes back after reboots and updates.
   if (app.isPackaged) {
@@ -1863,6 +2084,7 @@ app.whenReady().then(() => {
     }
   }
   createPetWindow();
+  setTimeout(() => joinFromLink(process.argv), 2500); // started by clicking an invite link
   win.once('ready-to-show', ensureOnScreen);
   setTimeout(ensureOnScreen, 1500);
   // Resolution, scaling or monitor changes: bring the pet back into view.
