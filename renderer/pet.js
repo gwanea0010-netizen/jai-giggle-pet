@@ -585,7 +585,27 @@
       case 'visit-offline':
         showBubble(`😴 ${detail} is offline, so I bounced back!`, { sub: '🪑 Desk neighbor', cls: 'tip', ms: 3500 });
         break;
+      case 'launch': {
+        const l = document.getElementById('launcher');
+        l.dataset.kind = detail;
+        l.dataset.side = sub;
+        l.classList.remove('fire');
+        l.classList.add('show');
+        document.getElementById('stage').classList.toggle('riding', detail === 'rocket');
+        setState('fly');
+        setLook('happy', 'grin');
+        showBubble(detail === 'rocket' ? '3… 2… 1… LIFT OFF! 🚀' : 'Ready… aim… FIRE! 💥', { ms: 1300 });
+        play('whee');
+        setTimeout(() => {
+          l.classList.add('fire');
+          play('boing');
+          if (detail === 'cannon') setTimeout(() => l.classList.remove('show'), 400); // the rocket rides along
+        }, 1300);
+        break;
+      }
       case 'away': {
+        document.getElementById('launcher').classList.remove('show');
+        document.getElementById('stage').classList.remove('riding');
         // our pet left for a teammate's screen: the window becomes a small card with Call back
         awayMode = false;
         showBubble(
@@ -1261,6 +1281,8 @@
 
   let homeFrom = '';
   window.pet.onFlyDone(({ bounces = 0, crossed = false, home = false } = {}) => {
+    document.getElementById('launcher').classList.remove('show');
+    document.getElementById('stage').classList.remove('riding');
     if (home) {
       // back from visiting a teammate's screen
       setState('land');

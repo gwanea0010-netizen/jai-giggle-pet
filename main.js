@@ -2,7 +2,7 @@
 // Main process: transparent pet window, settings window, local event server,
 // system monitor (music / mic / foreground app) and persisted settings.
 
-const { app, BrowserWindow, ipcMain, screen, Menu, Notification, nativeImage, dialog, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Menu, Notification, nativeImage, dialog, shell, clipboard, nativeTheme } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -955,7 +955,11 @@ function safeSetPosition(target, x, y) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
   const clamp = (v) => Math.round(Math.max(-100000, Math.min(100000, v)));
   try {
-    target.setPosition(clamp(x), clamp(y));
+    // crossing onto a monitor with other scaling makes Windows resize the window (pet gets cut in half): put the size back
+    const { w, h } = petSize(settings.scale);
+    const [cw, ch] = target.getSize();
+    if (cw !== w || ch !== h) target.setBounds({ x: clamp(x), y: clamp(y), width: w, height: h });
+    else target.setPosition(clamp(x), clamp(y));
     return true;
   } catch {
     return false;
@@ -1064,7 +1068,16 @@ function flyWindow(target, vx, vy, opts = {}) {
 
 let launchBounds = null; // where the pet was when flung (the "away" card waits there)
 
-ipcMain.on('fling', (_e, { vx, vy }) => {
+ipcMain.on('fling', (_e, { vx, vy }) => fling(vx, vy));
+// Cannon or rocket: the pet shows the launcher for a moment, then flies off that side (a visit if a teammate sits there).
+function launch(kind, side) {
+  if (!win || away || flyTimer) return;
+  stopWalk();
+  broadcast('pet-event', { state: 'launch', detail: kind, sub: side });
+  const dir = side === 'left' ? -1 : 1;
+  setTimeout(() => (kind === 'rocket' ? fling(dir * 34, -30) : fling(dir * 48, -14)), 1300);
+}
+function fling(vx, vy) {
   if (!win || away) return;
   stopWalk();
   clearInterval(flyTimer);
@@ -1083,7 +1096,7 @@ ipcMain.on('fling', (_e, { vx, vy }) => {
       broadcast('fly-done', info);
     },
   });
-});
+}
 
 // ---------- visits: fling your pet onto a teammate's screen ----------
 let away = null; // { to, toName, side, timer } while our pet is visiting someone
@@ -1826,7 +1839,7 @@ ipcMain.on('open-external', (_e, url) => {
 
 ipcMain.on('context-menu', () => {
   const trigger = (state, detail) => () => broadcast('pet-event', { state, detail, session: 'manual' });
-  const menu = Menu.buildFromTemplate([
+  const menu = Menu.buildFromTemplate(cleanMenu([
     { label: `${settings.petName}${settings.ownerName ? ` · ${settings.ownerName}'s pet` : ''}`, enabled: false },
     { type: 'separator' },
     { label: 'Settings ⚙️', click: () => openSettings('pet') },
@@ -1910,6 +1923,11 @@ ipcMain.on('context-menu', () => {
         { label: 'Motivate me 💪', click: trigger('quote') },
         { label: 'Celebrate 🎉', click: trigger('done') },
         { label: 'Nap time 😴', click: trigger('sleep') },
+        { type: 'separator' },
+        { label: 'Cannon launch ⬅ left', enabled: !away, click: () => launch('cannon', 'left') },
+        { label: 'Cannon launch ➡ right', enabled: !away, click: () => launch('cannon', 'right') },
+        { label: 'Rocket launch ⬅ left', enabled: !away, click: () => launch('rocket', 'left') },
+        { label: 'Rocket launch ➡ right', enabled: !away, click: () => launch('rocket', 'right') },
       ],
     },
     { type: 'separator' },
@@ -1919,7 +1937,7 @@ ipcMain.on('context-menu', () => {
     { type: 'separator' },
     { label: 'Restart pet 🔄', click: restartPet },
     { label: `Quit ${settings.petName}`, click: () => app.quit() },
-  ]);
+  ]));
   menu.popup({ window: win });
 });
 
@@ -2037,6 +2055,16 @@ function restartPet() {
   app.exit(0);
 }
 
+// Windows menus draw colour emoji as broken boxes and treat '&' as a shortcut marker.
+const MENU_EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu;
+function cleanMenu(items) {
+  return items.map((it) => ({
+    ...it,
+    ...(it.label ? { label: it.label.replace(MENU_EMOJI, '').replace(/&/g, '&&').replace(/\s+/g, ' ').trim() } : {}),
+    ...(Array.isArray(it.submenu) ? { submenu: cleanMenu(it.submenu) } : {}),
+  }));
+}
+
 // ---------- app lifecycle ----------
 function openUi(which) {
   if (which === 'vault') openVault();
@@ -2052,6 +2080,7 @@ app.on('second-instance', async (_e, argv) => {
 
 app.whenReady().then(() => {
   if (process.platform === 'win32') app.setAppUserModelId('Giggles Pet');
+  nativeTheme.themeSource = 'dark'; // dark right-click menus (and dark Settings)
   // Locking Windows (Win+L) or sleeping locks the vault too.
   const { powerMonitor } = require('electron');
   const lockOnWindowsLock = () => vault && settings.vaultAutoLock !== 'manual' && lockVault();
@@ -2085,6 +2114,7 @@ app.whenReady().then(() => {
   }
   createPetWindow();
   setTimeout(() => joinFromLink(process.argv), 2500); // started by clicking an invite link
+  if (!app.isPackaged) global.__dev = { launch, move: (x, y) => safeSetPosition(win, x, y), bounds: () => win.getBounds(), petSize: () => petSize(settings.scale), displays: () => screen.getAllDisplays().map((d) => ({ b: d.bounds, f: d.scaleFactor })) }; // dev-only test hook
   win.once('ready-to-show', ensureOnScreen);
   setTimeout(ensureOnScreen, 1500);
   // Resolution, scaling or monitor changes: bring the pet back into view.

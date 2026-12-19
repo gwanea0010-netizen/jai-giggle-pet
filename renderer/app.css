@@ -140,3 +140,15 @@ html, body {
   border: 3px solid rgba(79, 243, 255, .85); box-shadow: 0 0 18px rgba(79, 243, 255, .8), inset 0 0 22px rgba(79, 243, 255, .6); }
 #shield.show { display: block; animation: shieldUp 1.6s ease-out forwards; }
 @keyframes shieldUp { 0% { transform: scale(.4); opacity: 0; } 15% { transform: scale(1.08); opacity: 1; } 30% { transform: scale(.96); } 45% { transform: scale(1.03); } 80% { opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+
+/* Cannon / rocket launches (menu: Have fun) */
+#launcher { display: none; position: absolute; left: 50%; bottom: 0; width: 0; height: 0; pointer-events: none; z-index: -1; /* behind the pet */ }
+#launcher.show { display: block; }
+#launcher > * { display: none; position: absolute; }
+#launcher[data-kind="rocket"] .rocket { display: block; font-size: calc(120px * var(--s, 1)); left: calc(-62px * var(--s, 1)); bottom: calc(40px * var(--s, 1)); transform: rotate(-45deg); animation: rumble .06s linear infinite alternate; }
+#launcher[data-kind="rocket"] .flame { display: block; font-size: calc(44px * var(--s, 1)); left: calc(-24px * var(--s, 1)); bottom: calc(-4px * var(--s, 1)); transform: rotate(180deg); animation: rumble .05s linear infinite alternate; }
+#launcher[data-kind="cannon"] .cannon { display: block; width: calc(170px * var(--s, 1)); left: calc(60px * var(--s, 1)); bottom: 0; }
+#launcher[data-kind="cannon"][data-side="left"] .cannon { transform: scaleX(-1); left: calc(-230px * var(--s, 1)); }
+#launcher.fire .puff { display: block; font-size: calc(70px * var(--s, 1)); left: calc(-35px * var(--s, 1)); bottom: calc(110px * var(--s, 1)); animation: pow .4s ease-out; }
+#stage.riding #pet-wrap { translate: 0 calc(-40px * var(--s, 1)); }
+@keyframes rumble { from { translate: -1px 1px; } to { translate: 1px -1px; } }
